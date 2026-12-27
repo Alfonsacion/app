@@ -28,6 +28,18 @@ const ICONS = {
 };
 export const icon = (name) => s('svg', { viewBox: '0 0 24 24', class: `icon i-${name}`, 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 
+// Filled icons, small enough to read inside half a day square.
+const SOLID = {
+  chest: 'M2.5 7.5C5 5 8.500 4.800 11.200 6v9.500c-1.500 3.300-6.500 3.600-8 .3C2.200 13.500 2 10 2.500 7.500zM21.500 7.500C19 5 15.500 4.800 12.800 6v9.500c1.500 3.300 6.500 3.600 8 .3 1-2.300 1.200-5.800.7-8.300z',
+  back: 'M2 4.500c3 .2 6.200 1 9.200 3V21H8.500C8 16.500 3 13.500 2 4.500zM22 4.500c-3 .2-6.200 1-9.200 3V21h2.700C16 16.500 21 13.500 22 4.500z',
+  shoulders: 'M12 2a3.600 3.600 0 1 1 0 7.200A3.600 3.600 0 0 1 12 2zM8.200 10.800h7.600c4 0 6.700 3.200 6.700 7.700 0 1.700-3.800 2-4.700.2l-1.300-3.200V21h-9v-5.500l-1.300 3.200c-.9 1.800-4.700 1.500-4.700-.2 0-4.500 2.700-7.700 6.700-7.700z',
+  legs: 'M5.500 2.500h13l1 19h-5L12 10 9.500 21.500h-5z',
+  core: 'M4.500 3h6.300v5.200H4.500zM13.200 3h6.300v5.200h-6.300zM4.500 9.900h6.300v5.200H4.500zM13.200 9.900h6.300v5.200h-6.300zM5.500 16.800h5.300V22C8 21.500 6 19.500 5.500 16.800zM13.200 16.800h5.300c-.5 2.700-2.500 4.700-5.300 5.200z',
+  full: 'M12 1.500a2.900 2.900 0 1 1 0 5.800 2.900 2.900 0 0 1 0-5.800zM3 8h18v3.200h-5.500V22.500h-2.700V16h-1.600v6.500H8.500V11.200H3z',
+  crown: 'M2.500 7l5 4L12 4l4.500 7 5-4-2 12.500h-15z',
+};
+export const solid = (name) => s('svg', { viewBox: '0 0 24 24', class: `solid s-${name}`, 'aria-hidden': 'true' }, s('path', { d: SOLID[name] }));
+
 export const button = (label, onclick, cls = '', ico) =>
   h('button', { type: 'button', class: `btn ${cls}`, onclick }, ico && icon(ico), label);
 export const iconButton = (name, label, onclick, cls = '') =>

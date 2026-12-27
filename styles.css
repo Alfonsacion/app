@@ -90,7 +90,7 @@ button:disabled { cursor: default; opacity: 1; }
 .rows { display: grid; grid-template-columns: minmax(0, 1fr); }
 .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 0; text-align: left; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
-.row > span:not(.when) { flex: 1; min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
+.row > span:not(.when, .badge) { flex: 1; min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
 .row b, .when { flex: none; font-weight: 600; }
 .when { color: var(--muted); font-size: 14px; }
 .row .icon { width: 20px; height: 20px; color: var(--muted); }
@@ -124,25 +124,37 @@ button:disabled { cursor: default; opacity: 1; }
 .page .calendar { gap: 6px; }
 .calendar h2 { padding: 12px 0 2px; }
 .week.head + h2 { padding-top: 0; }
-.week { display: grid; grid-template-columns: 50px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
-.week > span { font-size: 13px; color: var(--muted); }
-.week.head > span { text-align: center; }
-.day { position: relative; display: block; aspect-ratio: 1; border-radius: 7px; background: var(--raised); overflow: hidden; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.week.head > span { font-size: 13px; color: var(--muted); text-align: center; }
+.day { position: relative; display: block; aspect-ratio: 1; border-radius: 9px; background: var(--raised); overflow: hidden; }
 .day i { position: absolute; inset: 0; }
 .day.w i:first-child { background: var(--gold); clip-path: polygon(0 0, calc(100% - 1.5px) 0, 0 calc(100% - 1.5px)); }
-.day.c i:last-child { background: var(--red); clip-path: polygon(100% 1.5px, 100% 100%, 1.5px 100%); }
+.day.c i:nth-child(2) { background: var(--red); clip-path: polygon(100% 1.5px, 100% 100%, 1.5px 100%); }
 .day:disabled { background: none; border: 1px solid var(--raised); }
 .day.today { outline: 2px solid var(--text); outline-offset: 1px; }
-.legend { display: flex; gap: 18px; justify-content: center; padding: 10px 0 4px; font-size: 14px; color: var(--muted); }
+.solid { width: 22px; height: 22px; flex: none; fill: currentColor; }
+.s-crown { color: #ffd84d; }
+.day .solid { position: absolute; top: 9%; left: 9%; width: 40%; height: 40%; color: var(--on-action); }
+.day .s-crown { inset: auto 8% 9% auto; color: #ffe680; }
+.legend .s-crown { width: 18px; height: 18px; }
+.row > .badge, .badge { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: var(--gold); color: var(--on-action); }
+.types { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.types button { display: grid; justify-items: center; align-content: center; gap: 5px; height: 62px; border-radius: 12px; background: var(--raised); color: var(--muted); font-size: 11px; font-weight: 550; }
+.types [aria-pressed=true] { background: var(--gold); color: var(--on-action); }
+.legend { display: flex; gap: 16px; justify-content: center; padding: 10px 0 4px; font-size: 14px; color: var(--muted); }
 .legend span { display: flex; align-items: center; gap: 7px; }
 .legend .day { width: 18px; border-radius: 4px; }
 
 /* ---------- chinese ---------- */
 .words label { display: grid; gap: 6px; justify-items: center; color: var(--muted); }
 .chips { display: flex; justify-content: center; gap: 10px; }
-.task { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; border-radius: 16px; background: var(--raised); text-align: left; font-weight: 600; }
+.tasks { padding: 0 14px; border-radius: 16px; background: var(--raised); }
+.task + .task { border-top: 1px solid var(--line); }
+.task { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 0; text-align: left; font-weight: 600; }
 .tick { width: 36px; height: 36px; border-radius: 10px; border: 2px solid var(--muted); display: grid; place-items: center; flex: none; }
 .tick .icon { opacity: 0; }
+.tick .solid { color: var(--muted); opacity: .45; }
+.task[aria-pressed=true] .tick .solid { color: #ffe680; opacity: 1; }
 .task[aria-pressed=true] .tick { background: var(--red); border-color: var(--red); color: #22060c; }
 .task[aria-pressed=true] .tick .icon { opacity: 1; stroke-width: 3; }
 .day-nav { display: flex; align-items: center; justify-content: space-between; }

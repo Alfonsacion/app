@@ -1,7 +1,7 @@
 import { h, page, register, go, back, replace, button, iconButton, empty, ask, menu, sheet, toast, icon } from './ui.js';
 import { state, saveRoutine, deleteRoutine, uid, clone, plural, fmtNum, exercise, workoutsDesc, niceDay } from './state.js';
 import { TEMPLATES, slug } from './exercises.js';
-import { itemsEditor, kcalField } from './editor.js';
+import { itemsEditor, kcalField, iconPicker, badge } from './editor.js';
 import { startWorkout } from './session.js';
 
 export const routinesSorted = () => [...state.routines.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -16,11 +16,11 @@ export async function newRoutine() {
     h('button', { type: 'button', class: 'row', onclick: () => close('blank') },
       h('span', null, 'Start from scratch', h('small', null, 'Pick your own exercises')), icon('next')),
     h('h3', null, 'Or start from an example'),
-    TEMPLATES.map((x) => h('button', { type: 'button', class: 'row', onclick: () => close(x) },
+    TEMPLATES.map((x) => h('button', { type: 'button', class: 'row', onclick: () => close(x) }, badge(x),
       h('span', null, x.name, h('small', null, x.items.map((i) => i[0]).join(', '))), icon('next')))));
   if (!t) return;
   create(t === 'blank' ? null : {
-    id: uid(), name: t.name, kcal: t.kcal ?? null,
+    id: uid(), name: t.name, icon: t.icon, kcal: t.kcal ?? null,
     items: t.items.map(([name, sets, reps, kg, note]) => ({
       key: uid(), exId: slug(name), rest: null, note: note || '', sets: Array.from({ length: sets }, () => ({ w: kg ?? null, r: reps })),
     })),
@@ -31,7 +31,7 @@ register('routines', () => {
   const list = routinesSorted();
   return page({ title: 'Routines', action: iconButton('plus', 'New routine', newRoutine) },
     list.length
-      ? h('div', { class: 'rows' }, list.map((r) => h('button', { type: 'button', class: 'row', onclick: () => go('routine', { id: r.id }) },
+      ? h('div', { class: 'rows' }, list.map((r) => h('button', { type: 'button', class: 'row', onclick: () => go('routine', { id: r.id }) }, badge(r),
         h('span', null, r.name, h('small', null, routineInfo(r))), icon('next'))))
       : empty('No routines yet', 'A routine is a saved list of exercises with the weight, reps and sets you plan to do.',
         button('Create a routine', newRoutine, 'primary')));
@@ -84,6 +84,7 @@ register('routine-edit', (params) => {
     type: 'text', class: 'title-input', value: draft.name, placeholder: 'Routine name, e.g. Push', 'aria-label': 'Routine name',
     maxlength: 40, autocomplete: 'off', oninput: () => { draft.name = name.value; dirty(); },
   });
+  const types = iconPicker(draft, dirty);
   const save = () => {
     draft.name = draft.name.trim();
     if (!draft.name) { toast('Give the routine a name'); return name.focus(); }
@@ -93,7 +94,7 @@ register('routine-edit', (params) => {
     if (isNew) replace('routine', { id: draft.id }); else back({ force: true });
   };
   return page({ title: isNew ? 'New routine' : 'Edit routine', action: button('Save', save, 'text') },
-    name, itemsEditor(draft.items, { mode: 'plan', onchange: dirty }),
+    name, types, itemsEditor(draft.items, { mode: 'plan', onchange: () => { dirty(); types.draw(); } }),
     kcalField('Cardio goal in calories (optional)', draft, dirty),
     button('Save routine', save, 'primary'));
 });

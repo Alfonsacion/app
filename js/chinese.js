@@ -1,9 +1,9 @@
-import { h, page, register, go, refresh, iconButton, numField, icon } from './ui.js';
-import { state, dayKey, addDays, niceDay, fmtDay, saveChinese, parseNum, plural, fmtNum, chineseStreak, studied, week, weekStart } from './state.js';
+import { h, page, register, go, refresh, iconButton, numField, icon, solid } from './ui.js';
+import { state, dayKey, addDays, niceDay, fmtDay, saveChinese, parseNum, plural, fmtNum, chineseStreak, studied, taskText, week, weekStart } from './state.js';
 import { barChart } from './charts.js';
 
 function inputs(day, changed) {
-  const entry = () => state.chinese.get(day) || { words: 0, task: false };
+  const entry = () => state.chinese.get(day) || { words: 0, task: false, block: false };
   const set = (patch) => { saveChinese(day, patch); changed(); };
   const field = numField({
     value: entry().words || '', label: 'Words revised', int: true, parse: parseNum, cls: 'huge',
@@ -14,15 +14,21 @@ function inputs(day, changed) {
     field.value = words;
     set({ words });
   } }, `+${n}`);
-  const task = h('button', { type: 'button', class: 'task', 'aria-pressed': String(entry().task), onclick: () => {
-    set({ task: !entry().task });
-    task.setAttribute('aria-pressed', String(entry().task));
-  } }, h('span', { class: 'tick' }, icon('check')), h('span', null, 'Super Chinese task', h('small', null, 'Tap when it is completed')));
+  const check = (key, label, hint, mark) => {
+    const el = h('button', { type: 'button', class: `task ${key}`, 'aria-pressed': String(!!entry()[key]), onclick: () => {
+      set({ [key]: !entry()[key] });
+      el.setAttribute('aria-pressed', String(!!entry()[key]));
+    } }, h('span', { class: 'tick' }, mark), h('span', null, label, h('small', null, hint)));
+    return el;
+  };
   return [
     h('section', { class: 'words' },
       h('label', null, 'Words revised', field),
-      h('div', { class: 'chips' }, [5, 10, 20, 50].map(add))),
-    task];
+      h('div', { class: 'chips' }, [5, 10, 20, 50].map(add)),
+      h('p', { class: 'muted center' }, 'Saved automatically')),
+    h('div', { class: 'tasks' },
+      check('task', 'Super Chinese task', 'Tap when it is completed', icon('check')),
+      check('block', 'Block completed', 'Adds a crown to this day', solid('crown')))];
 }
 
 function summary() {
@@ -40,7 +46,7 @@ function summary() {
         { unit: (v) => plural(v, 'word'), label: 'Words revised per day over the last 2 weeks', color: 'red' })),
     recent.length > 0 && h('section', null, h('h2', null, 'Study days'),
       h('div', { class: 'rows' }, recent.map((c) => h('button', { type: 'button', class: 'row', onclick: () => go('chinese-day', { day: c.day }) },
-        h('span', null, niceDay(c.day), h('small', null, c.task ? 'Super Chinese task done' : 'Task not done')), h('b', null, plural(c.words, 'word')))))),
+        h('span', null, niceDay(c.day), h('small', null, taskText(c))), h('b', null, plural(c.words, 'word')))))),
   ];
 }
 

@@ -1,7 +1,7 @@
 // A workout in progress: starting it, the rest timer, and finishing.
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
-import { state, saveActive, commitActive, saveRoutine, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes } from './state.js';
-import { itemsEditor, cleanItems, kcalField } from './editor.js';
+import { state, saveActive, commitActive, saveRoutine, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf } from './state.js';
+import { itemsEditor, cleanItems, kcalField, badge } from './editor.js';
 import { routinesSorted, routineInfo, newRoutine } from './routines.js';
 
 // Sets come from the routine; a weight left blank there is filled in from last time.
@@ -17,7 +17,7 @@ export async function startWorkout(routine) {
   }
   unlockSound();
   state.active = {
-    id: uid(), name: routine?.name || 'Workout', routineId: routine?.id || null, day: dayKey(), start: Date.now(), end: null, notes: '', restEnd: null, kcal: null, kcalGoal: routine?.kcal ?? null,
+    id: uid(), name: routine?.name || 'Workout', routineId: routine?.id || null, icon: routine ? iconOf(routine) : undefined, day: dayKey(), start: Date.now(), end: null, notes: '', restEnd: null, kcal: null, kcalGoal: routine?.kcal ?? null,
     items: clone(routine?.items || []).map((i) => ({ ...i, sets: planned(i) })),
   };
   saveActive();
@@ -29,7 +29,7 @@ register('start', () => {
   return page({ title: 'Start a workout' },
     list.length
       ? [h('p', { class: 'sub' }, 'Which routine are you doing today?'),
-        h('div', { class: 'rows' }, list.map((r) => h('button', { type: 'button', class: 'row', onclick: () => startWorkout(r) },
+        h('div', { class: 'rows' }, list.map((r) => h('button', { type: 'button', class: 'row', onclick: () => startWorkout(r) }, badge(r),
           h('span', null, r.name, h('small', null, routineInfo(r))), icon('play'))))]
       : empty('No routines yet', 'Create one to have your exercises, weights and reps ready every time.', button('Create a routine', newRoutine, 'primary')),
     button('Start without a routine', () => startWorkout(null), 'quiet'));

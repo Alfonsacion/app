@@ -1,10 +1,10 @@
 import { h, page, register, go, back, button, iconButton, icon, empty, ask, menu, toast, refresh } from './ui.js';
 import { state, workoutsDesc, niceDay, fmtDay, dayKey, fromKey, plural, setCount, minutes, volume, fmtNum, fmtSet, exercise, records,
   saveWorkout, deleteWorkout, uid, clone } from './state.js';
-import { itemsEditor, cleanItems, kcalField } from './editor.js';
+import { itemsEditor, cleanItems, kcalField, iconPicker, badge } from './editor.js';
 
 const info = (w) => [w.items.length && plural(w.items.length, 'exercise'), w.items.length && plural(setCount(w), 'set'), w.kcal && `${fmtNum(w.kcal)} kcal`, minutes(w) && `${minutes(w)} min`].filter(Boolean).join(', ');
-const row = (w) => h('button', { type: 'button', class: 'row', onclick: () => go('workout', { id: w.id }) },
+const row = (w) => h('button', { type: 'button', class: 'row', onclick: () => go('workout', { id: w.id }) }, badge(w),
   h('span', null, w.name, h('small', null, info(w))), h('span', { class: 'when' }, niceDay(w.day)));
 const big = (label, hint, ico, onclick, cls = '') =>
   h('button', { type: 'button', class: `big ${cls}`, onclick }, icon(ico), h('span', null, label, h('small', null, hint)));
@@ -79,6 +79,7 @@ register('workout-edit', (params) => {
   const dirty = () => {
     params.leave = () => ask({ title: 'Discard your changes?', text: 'This workout has changes that aren’t saved.', yes: 'Discard changes', no: 'Keep editing', danger: true });
   };
+  const types = iconPicker(draft, dirty);
   const save = async () => {
     const items = cleanItems(draft.items);
     if (!items.length && !draft.kcal) return toast('Add a set with reps or your cardio calories');
@@ -103,7 +104,8 @@ register('workout-edit', (params) => {
         draft.day = e.target.value;
         dirty();
       } })),
-    itemsEditor(draft.items, { mode: 'edit', onchange: dirty, before: draft.start, exceptId: draft.id }),
+    types,
+    itemsEditor(draft.items, { mode: 'edit', onchange: () => { dirty(); types.draw(); }, before: draft.start, exceptId: draft.id }),
     kcalField('Cardio calories', draft, dirty),
     h('label', { class: 'field' }, 'Notes',
       h('textarea', { rows: 2, value: draft.notes, maxlength: 1000, oninput: (e) => { draft.notes = e.target.value; dirty(); } })),

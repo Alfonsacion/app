@@ -106,8 +106,8 @@ export const saveActive = () => persist([state.active
   ? ['put', 'settings', { key: 'active', value: state.active }]
   : ['delete', 'settings', 'active']]);
 export function saveChinese(day, patch) {
-  const entry = { day, words: 0, task: false, ...state.chinese.get(day), ...patch };
-  if (!entry.words && !entry.task) {
+  const entry = { day, words: 0, task: false, block: false, ...state.chinese.get(day), ...patch };
+  if (!entry.words && !entry.task && !entry.block) {
     state.chinese.delete(day);
     return persist([['delete', 'chinese', day]]);
   }
@@ -129,7 +129,20 @@ export async function eraseAll() {
 // ---------- calculated ----------
 export const exercise = (id) => state.exercises.get(id) || { id, name: 'Deleted exercise', group: '', kind: 'weight' };
 export const workoutsDesc = () => [...state.workouts.values()].sort((a, b) => b.start - a.start);
-export const studied = (day) => { const c = state.chinese.get(day); return !!c && (c.words > 0 || c.task); };
+export const studied = (day) => { const c = state.chinese.get(day); return !!c && (c.words > 0 || c.task || !!c.block); };
+export const taskText = (c) => [c?.task && 'Super Chinese task', c?.block && 'Block completed'].filter(Boolean).join(', ') || 'Task not done';
+// The icon the user chose ('' means none). Without a choice, the muscle group with most exercises decides.
+const TYPE_OF_GROUP = { Chest: 'chest', Back: 'back', Shoulders: 'shoulders', Legs: 'legs', Core: 'core' };
+export function iconOf(x) {
+  const chosen = x.icon ?? state.routines.get(x.routineId)?.icon;
+  if (chosen != null) return chosen;
+  const count = {};
+  for (const i of x.items) {
+    const type = TYPE_OF_GROUP[exercise(i.exId).group];
+    if (type) count[type] = (count[type] || 0) + 1;
+  }
+  return Object.keys(count).reduce((best, k) => (count[k] > (count[best] || 0) ? k : best), '');
+}
 export const workoutDays = () => new Set([...state.workouts.values()].map((w) => w.day));
 
 export const exerciseUsed = (id) =>

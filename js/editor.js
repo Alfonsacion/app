@@ -1,7 +1,7 @@
 // The exercise-and-sets editor shared by routines, running workouts and past workouts.
-import { h, icon, button, iconButton, sheet, menu, toast, numField } from './ui.js';
-import { state, exercise, lastSets, fmtSet, parseNum, uid, saveExercise, workoutsDesc, fmtClock, clone } from './state.js';
-import { KINDS, GROUPS } from './exercises.js';
+import { h, icon, solid, button, iconButton, sheet, menu, toast, numField } from './ui.js';
+import { state, exercise, lastSets, fmtSet, parseNum, uid, saveExercise, workoutsDesc, iconOf, fmtClock, clone } from './state.js';
+import { KINDS, GROUPS, DAY_TYPES } from './exercises.js';
 
 export function exerciseForm(existing, name = '') {
   const draft = existing ? { ...existing } : { id: uid(), name, group: 'Chest', kind: 'weight', custom: true };
@@ -229,6 +229,18 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
   draw();
   return root;
 }
+
+// Choose the icon of a routine or workout. Tapping the chosen one again removes it.
+export function iconPicker(target, onchange) {
+  const root = h('div', { class: 'types', role: 'group', 'aria-label': 'Icon' });
+  root.draw = () => root.replaceChildren(...Object.entries(DAY_TYPES).map(([k, label]) => h('button', {
+    type: 'button', 'aria-pressed': String(iconOf(target) === k),
+    onclick: () => { target.icon = iconOf(target) === k ? '' : k; onchange(); root.draw(); },
+  }, solid(k), h('span', null, label))));
+  root.draw();
+  return root;
+}
+export const badge = (x) => iconOf(x) && h('span', { class: 'badge' }, solid(iconOf(x)));
 
 // The calories live on the workout (or the routine, as a goal), not in a set.
 export const kcalField = (label, target, onchange) => h('label', { class: 'field' }, label,
