@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Stops the page from sending data anywhere or loading anything from other sites. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
   <title>Gym Tracker</title>
 
   <!-- iOS home-screen app settings -->
@@ -10,39 +13,18 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Gym">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#122033">
+  <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Gym Tracker</h1>
-    <span id="status" class="pill">Loading…</span>
-  </header>
-
-  <main>
-    <section class="card">
-      <h2>Today</h2>
-      <p id="today" class="muted"></p>
-      <form id="log-form" autocomplete="off">
-        <input id="exercise" placeholder="Exercise (e.g. Bench press)" required>
-        <div class="row">
-          <input id="sets" type="number" inputmode="numeric" min="1" placeholder="Sets" required>
-          <input id="reps" type="number" inputmode="numeric" min="1" placeholder="Reps" required>
-          <input id="weight" type="number" inputmode="decimal" step="0.5" min="0" placeholder="kg">
-        </div>
-        <button type="submit">Add</button>
-      </form>
-    </section>
-
-    <section class="card">
-      <h2>Log</h2>
-      <ul id="log" class="log"></ul>
-      <p id="empty" class="muted">No entries yet.</p>
-    </section>
-  </main>
-
-  <script src="app.js"></script>
+  <main id="view"></main>
+  <div id="toast" role="status" popover="manual" hidden></div>
+  <div id="dock" hidden></div>
+  <nav id="tabs" aria-label="Sections"></nav>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

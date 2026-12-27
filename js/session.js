@@ -1,0 +1,236 @@
+// A workout in progress: starting it, the rest timer, and finishing.
+import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
+import { state, saveActive, commitActive, saveRoutine, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes } from './state.js';
+import { itemsEditor, cleanItems } from './editor.js';
+import { routinesSorted, routineInfo, newRoutine } from './routines.js';
+
+// Sets come from the routine; a weight left blank there is filled in from last time.
+function planned(item) {
+  const last = lastSets(item.exId);
+  return item.sets.map((x, i) => ({ w: x.w ?? (last[i] ?? last.at(-1))?.w ?? null, r: x.r, done: false }));
+}
+
+export async function startWorkout(routine) {
+  if (state.active) {
+    if (await ask({ title: 'A workout is already running', text: `${state.active.name} hasn’t been finished yet.`, yes: 'Go to that workout' })) goIn('workouts', 'session');
+    return;
+  }
+  unlockSound();
+  state.active = {
+    id: uid(), name: routine?.name || 'Workout', routineId: routine?.id || null, day: dayKey(), start: Date.now(), end: null, notes: '', restEnd: null,
+    items: clone(routine?.items || []).map((i) => ({ ...i, sets: planned(i) })),
+  };
+  saveActive();
+  goIn('workouts', 'session');
+}
+
+register('start', () => {
+  const list = routinesSorted();
+  return page({ title: 'Start a workout' },
+    list.length
+      ? [h('p', { class: 'sub' }, 'Which routine are you doing today?'),
+        h('div', { class: 'rows' }, list.map((r) => h('button', { type: 'button', class: 'row', onclick: () => startWorkout(r) },
+          h('span', null, r.name, h('small', null, routineInfo(r))), icon('play'))))]
+      : empty('No routines yet', 'Create one to have your exercises, weights and reps ready every time.', button('Create a routine', newRoutine, 'primary')),
+    button('Start without a routine', () => startWorkout(null), 'quiet'));
+});
+
+register('session', () => {
+  const a = state.active;
+  if (!a) return page({ title: 'Workout' }, empty('No workout running', 'Start one from the Workouts tab.'));
+  const count = h('span');
+  const updateCount = () => {
+    const sets = a.items.flatMap((i) => i.sets);
+    count.textContent = `${sets.filter((x) => x.done).length} of ${plural(sets.length, 'set')} done`;
+  };
+  updateCount();
+  return page({
+    title: a.name,
+    action: iconButton('more', 'Workout options', () => menu(a.name, [
+      ['Rename', () => rename(a)],
+      ['Discard workout', discard, 'bad'],
+    ])),
+  },
+  h('p', { class: 'sub session-sub' }, h('b', { class: 'elapsed' }, fmtClock((Date.now() - a.start) / 1000)), count),
+  itemsEditor(a.items, { mode: 'live', onchange: () => { saveActive(); updateCount(); }, ondone: startRest }),
+  h('label', { class: 'field' }, 'Notes',
+    h('textarea', { rows: 2, value: a.notes, maxlength: 1000, oninput: (e) => { a.notes = e.target.value; saveActive(); } })),
+  button('Finish workout', finish, 'primary'));
+});
+
+const rename = (a) => sheet('Rename workout', (close) => {
+  const input = h('input', { type: 'text', value: a.name, maxlength: 40, 'aria-label': 'Workout name', autocomplete: 'off' });
+  return [input, button('Save name', () => { a.name = input.value.trim() || a.name; saveActive(); close(); refresh(); }, 'primary')];
+});
+
+async function discard() {
+  if (!(await ask({ title: 'Discard this workout?', text: 'The sets you ticked won’t be saved.', yes: 'Discard workout', no: 'Keep going', danger: true }))) return;
+  state.active = null;
+  saveActive();
+  back({ force: true });
+}
+
+let finishing = false;
+async function finish() {
+  if (finishing) return;
+  finishing = true;
+  try {
+    const a = state.active;
+    const sets = a.items.flatMap((i) => i.sets);
+    const doneCount = sets.filter((x) => x.done && x.r).length;
+    if (!doneCount) return toast('Tick at least one set as done first');
+    const left = sets.length - doneCount;
+    if (left && !(await ask({ title: 'Finish workout?', text: `${plural(left, 'set')} not ticked. Only ticked sets are saved.`, yes: 'Finish workout', no: 'Keep going' }))) return;
+    const w = clone(a);
+    delete w.restEnd;
+    delete w.restTotal;
+    w.end = Date.now();
+    w.items = cleanItems(w.items.map((i) => ({ ...i, sets: i.sets.filter((x) => x.done) })));
+    if (!(await commitActive(w))) { // keep it running if saving failed
+      state.active = a;
+      state.workouts.delete(w.id);
+      return;
+    }
+    replace('finished', { id: w.id });
+  } finally { finishing = false; }
+}
+
+// Writes the weights and reps just done back into the routine, exercise by exercise.
+function routineUpdate(w) {
+  const r = state.routines.get(w.routineId);
+  if (!r) return null;
+  const next = clone(r);
+  let differs = false;
+  for (const item of next.items) {
+    const did = w.items.find((i) => i.key === item.key && i.exId === item.exId);
+    did?.sets.forEach((x, n) => {
+      const plan = item.sets[n];
+      if (plan && (plan.w ?? null) === x.w && plan.r === x.r) return;
+      differs = true;
+      item.sets[n] = { w: x.w, r: x.r };
+    });
+  }
+  return differs ? next : null;
+}
+
+register('finished', ({ id }) => {
+  const w = state.workouts.get(id);
+  if (!w) return page({ title: 'Workout' }, empty('Workout deleted', 'This workout no longer exists.'));
+  const prs = records(w);
+  const next = routineUpdate(w);
+  const update = next && h('section', { class: 'note' },
+    h('p', null, `Today’s numbers differ from your ${next.name} routine. Use them next time?`),
+    button(`Update ${next.name}`, () => { saveRoutine(next); update.replaceChildren(h('p', null, `${next.name} updated.`)); }, 'quiet'));
+  return page({ title: 'Workout saved' },
+    h('dl', { class: 'tiles' }, [['Time', `${minutes(w)} min`], ['Sets', setCount(w)], ['Volume', `${fmtNum(volume(w), 0)} kg`]]
+      .map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
+    prs.length > 0 && h('section', null, h('h2', null, plural(prs.length, 'new record')),
+      h('div', { class: 'rows' }, prs.map((p) => h('p', { class: 'row static' }, icon('trophy'),
+        h('span', null, exercise(p.exId).name, h('small', null, `${p.metric.name}, was ${fmtNum(p.best)} ${p.metric.unit}`)),
+        h('b', null, `${fmtNum(p.value)} ${p.metric.unit}`))))),
+    update,
+    h('div', { class: 'stack' },
+      button('Done', async () => { await back({ force: true }); goIn('overview'); }, 'primary'),
+      button('See workout', () => go('workout', { id }), 'quiet')));
+});
+
+// ---------- rest timer and the bar above the tabs ----------
+let audio;
+function unlockSound() { // iOS only allows sound that was set up by a tap
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient'; // mix with music instead of pausing it
+    audio ??= new AudioContext();
+    audio.resume();
+  } catch { audio = null; }
+}
+function beep() {
+  if (!audio || !state.settings.sound) return;
+  [0, 0.25, 0.5].forEach((t, i) => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    const at = audio.currentTime + t;
+    o.frequency.value = i === 2 ? 1175 : 880;
+    g.gain.setValueAtTime(0.3, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + 0.2);
+    o.connect(g).connect(audio.destination);
+    o.start(at);
+    o.stop(at + 0.2);
+  });
+}
+
+function startRest(seconds) {
+  if (!seconds) return;
+  if (state.settings.sound) unlockSound();
+  Object.assign(state.active, { restEnd: Date.now() + seconds * 1000, restTotal: seconds });
+  saveActive();
+  drawDock();
+}
+function shiftRest(sec) {
+  const a = state.active;
+  if (!a?.restEnd) return;
+  a.restEnd = Math.max(Date.now(), a.restEnd + sec * 1000);
+  a.restTotal = Math.max(a.restTotal + sec, 1);
+  saveActive();
+  tick();
+}
+function stopRest() {
+  if (state.active) { state.active.restEnd = null; saveActive(); }
+  drawDock();
+}
+
+let ui = {};
+export function drawDock() {
+  const dock = document.getElementById('dock');
+  const a = state.active;
+  const inSession = where().name === 'session';
+  const resting = !!a?.restEnd;
+  ui = {};
+  dock.hidden = !a || (inSession && !resting);
+  document.body.classList.toggle('docked', !dock.hidden);
+  if (dock.hidden) return dock.replaceChildren();
+  const open = () => goIn('workouts', 'session');
+  ui.time = h('b', { class: 'dock-time' });
+  if (resting) ui.fill = h('i', { class: 'dock-fill' });
+  dock.replaceChildren(...[
+    ui.fill,
+    inSession
+      ? h('span', { class: 'dock-main' }, h('small', null, 'Rest'), ui.time)
+      : h('button', { type: 'button', class: 'dock-main', onclick: open }, h('small', null, resting ? `Rest, ${a.name}` : a.name), ui.time),
+    ...(resting
+      ? [h('button', { type: 'button', class: 'chip', 'aria-label': '15 seconds less', onclick: () => shiftRest(-15) }, '−15'),
+        h('button', { type: 'button', class: 'chip', 'aria-label': '15 seconds more', onclick: () => shiftRest(15) }, '+15'),
+        h('button', { type: 'button', class: 'chip', onclick: stopRest }, 'Skip')]
+      : [button('Continue', open, 'primary small')]),
+  ].filter(Boolean));
+  tick();
+}
+
+function tick() {
+  const a = state.active;
+  if (!a) return;
+  const elapsed = fmtClock((Date.now() - a.start) / 1000);
+  for (const el of document.querySelectorAll('.elapsed')) el.textContent = elapsed;
+  if (a.restEnd) {
+    const left = (a.restEnd - Date.now()) / 1000;
+    if (left <= 0) {
+      if (left > -3) { beep(); toast('Rest is over, next set'); } // stay quiet if the app was asleep when it ended
+      return stopRest();
+    }
+    if (ui.time) ui.time.textContent = fmtClock(Math.ceil(left));
+    ui.fill?.style.setProperty('transform', `scaleX(${Math.min(1, left / a.restTotal)})`);
+  } else if (ui.time) ui.time.textContent = elapsed;
+}
+
+let lock = null;
+export async function keepAwake() {
+  const want = !!state.active && state.settings.awake && document.visibilityState === 'visible';
+  try {
+    if (want && !lock) {
+      lock = await navigator.wakeLock?.request('screen');
+      lock?.addEventListener('release', () => { lock = null; });
+    } else if (!want && lock) await lock.release();
+  } catch { lock = null; } // refused, e.g. in Low Power Mode
+}
+export function startClock() {
+  setInterval(tick, 500);
+  document.addEventListener('visibilitychange', () => { keepAwake(); tick(); });
+}
