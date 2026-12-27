@@ -1,9 +1,9 @@
 import { h, page, register, go, back, button, iconButton, icon, empty, ask, menu, toast, refresh } from './ui.js';
 import { state, workoutsDesc, niceDay, fmtDay, dayKey, fromKey, plural, setCount, minutes, volume, fmtNum, fmtSet, exercise, records,
   saveWorkout, deleteWorkout, uid, clone } from './state.js';
-import { itemsEditor, cleanItems } from './editor.js';
+import { itemsEditor, cleanItems, kcalField } from './editor.js';
 
-const info = (w) => [plural(w.items.length, 'exercise'), plural(setCount(w), 'set'), minutes(w) && `${minutes(w)} min`].filter(Boolean).join(', ');
+const info = (w) => [w.items.length && plural(w.items.length, 'exercise'), w.items.length && plural(setCount(w), 'set'), w.kcal && `${fmtNum(w.kcal)} kcal`, minutes(w) && `${minutes(w)} min`].filter(Boolean).join(', ');
 const row = (w) => h('button', { type: 'button', class: 'row', onclick: () => go('workout', { id: w.id }) },
   h('span', null, w.name, h('small', null, info(w))), h('span', { class: 'when' }, niceDay(w.day)));
 const big = (label, hint, ico, onclick, cls = '') =>
@@ -63,6 +63,7 @@ register('workout', ({ id }) => {
   h('p', { class: 'sub center' }, fmtDay(w.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })),
   h('dl', { class: 'tiles' }, [['Time', minutes(w) ? `${minutes(w)} min` : '–'], ['Sets', setCount(w)], ['Volume', `${fmtNum(volume(w), 0)} kg`]]
     .map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
+  w.kcal && h('p', null, `${fmtNum(w.kcal)} kcal of cardio`),
   w.notes && h('p', { class: 'note' }, w.notes),
   w.items.map((i) => {
     const ex = exercise(i.exId);
@@ -80,7 +81,7 @@ register('workout-edit', (params) => {
   };
   const save = async () => {
     const items = cleanItems(draft.items);
-    if (!items.length) return toast('Add at least one set with reps');
+    if (!items.length && !draft.kcal) return toast('Add a set with reps or your cardio calories');
     // Moving the workout to another day keeps its time of day and length.
     let { start, end } = draft;
     if (dayKey(new Date(start)) !== draft.day) {
@@ -103,6 +104,7 @@ register('workout-edit', (params) => {
         dirty();
       } })),
     itemsEditor(draft.items, { mode: 'edit', onchange: dirty, before: draft.start, exceptId: draft.id }),
+    kcalField('Cardio calories', draft, dirty),
     h('label', { class: 'field' }, 'Notes',
       h('textarea', { rows: 2, value: draft.notes, maxlength: 1000, oninput: (e) => { draft.notes = e.target.value; dirty(); } })),
     button('Save workout', save, 'primary'));

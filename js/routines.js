@@ -1,7 +1,7 @@
 import { h, page, register, go, back, replace, button, iconButton, empty, ask, menu, sheet, toast, icon } from './ui.js';
 import { state, saveRoutine, deleteRoutine, uid, clone, plural, fmtNum, exercise, workoutsDesc, niceDay } from './state.js';
 import { TEMPLATES, slug } from './exercises.js';
-import { itemsEditor } from './editor.js';
+import { itemsEditor, kcalField } from './editor.js';
 import { startWorkout } from './session.js';
 
 export const routinesSorted = () => [...state.routines.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -20,9 +20,9 @@ export async function newRoutine() {
       h('span', null, x.name, h('small', null, x.items.map((i) => i[0]).join(', '))), icon('next')))));
   if (!t) return;
   create(t === 'blank' ? null : {
-    id: uid(), name: t.name,
-    items: t.items.map(([name, sets, reps]) => ({
-      key: uid(), exId: slug(name), rest: null, sets: Array.from({ length: sets }, () => ({ w: null, r: reps })),
+    id: uid(), name: t.name, kcal: t.kcal ?? null,
+    items: t.items.map(([name, sets, reps, kg, note]) => ({
+      key: uid(), exId: slug(name), rest: null, note: note || '', sets: Array.from({ length: sets }, () => ({ w: kg ?? null, r: reps })),
     })),
   });
 }
@@ -67,7 +67,8 @@ register('routine', ({ id }) => {
       }, 'bad'],
     ])),
   },
-  h('div', { class: 'rows' }, r.items.map((i) => h('p', { class: 'row static' }, h('span', null, exercise(i.exId).name, h('small', null, planText(i)))))),
+  h('div', { class: 'rows' }, r.items.map((i) => h('p', { class: 'row static' }, h('span', null, exercise(i.exId).name, h('small', null, planText(i)), i.note && h('small', null, i.note)))),
+    r.kcal && h('p', { class: 'row static' }, h('span', null, 'Cardio', h('small', null, `Goal ${fmtNum(r.kcal)} kcal`)))),
   h('div', { class: 'stack' },
     button('Start this workout', () => startWorkout(r), 'primary', 'play'),
     button('Edit routine', edit, 'quiet')));
@@ -93,5 +94,6 @@ register('routine-edit', (params) => {
   };
   return page({ title: isNew ? 'New routine' : 'Edit routine', action: button('Save', save, 'text') },
     name, itemsEditor(draft.items, { mode: 'plan', onchange: dirty }),
+    kcalField('Cardio goal in calories (optional)', draft, dirty),
     button('Save routine', save, 'primary'));
 });

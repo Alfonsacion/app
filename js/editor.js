@@ -93,6 +93,10 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId })
         [null, 0, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((v) => h('button', {
           type: 'button', class: item.rest === v ? 'row chosen' : 'row', onclick: () => { item.rest = v; close(); changed(); },
         }, v === null ? `Default (${state.settings.rest ? fmtClock(state.settings.rest) : 'off'})` : v ? fmtClock(v) : 'No rest timer'))))],
+      [item.note ? 'Edit note' : 'Add note', () => sheet(`Note for ${ex.name}`, (close) => {
+        const input = h('input', { type: 'text', value: item.note || '', maxlength: 80, placeholder: 'e.g. Position 4', 'aria-label': 'Note', autocomplete: 'off' });
+        return [input, button('Save note', () => { item.note = input.value.trim(); close(); changed(); }, 'primary')];
+      })],
       ['Swap for another exercise', async () => {
         const id = await pickExercise();
         if (!id || id === item.exId) return;
@@ -141,6 +145,7 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId })
         h('div', null, h('h2', null, ex.name),
           h('small', null, mode === 'edit' ? ex.group : `${ex.group}, ${restOf(item) ? `rest ${fmtClock(restOf(item))}` : 'no rest timer'}`)),
         iconButton('more', `Options for ${ex.name}`, options)),
+      item.note && h('p', { class: 'item-note' }, item.note),
       h('div', { class: 'set head', 'aria-hidden': 'true' },
         h('span', null, 'Set'), h('span', null, 'Last time'), h('span', null, kind.w), h('span', null, kind.r), mode === 'live' && h('span')),
       item.sets.map(setRow),
@@ -172,5 +177,9 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId })
   draw();
   return root;
 }
+
+// The calories live on the workout (or the routine, as a goal), not in a set.
+export const kcalField = (label, target, onchange) => h('label', { class: 'field' }, label,
+  numField({ value: target.kcal, label, int: true, parse: parseNum, onvalue: (v) => { target.kcal = v; onchange(); } }));
 
 export const cleanItems = (items) => clone(items).map((i) => ({ ...i, sets: i.sets.filter((x) => x.r) })).filter((i) => i.sets.length);

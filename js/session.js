@@ -1,7 +1,7 @@
 // A workout in progress: starting it, the rest timer, and finishing.
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
 import { state, saveActive, commitActive, saveRoutine, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes } from './state.js';
-import { itemsEditor, cleanItems } from './editor.js';
+import { itemsEditor, cleanItems, kcalField } from './editor.js';
 import { routinesSorted, routineInfo, newRoutine } from './routines.js';
 
 // Sets come from the routine; a weight left blank there is filled in from last time.
@@ -17,7 +17,7 @@ export async function startWorkout(routine) {
   }
   unlockSound();
   state.active = {
-    id: uid(), name: routine?.name || 'Workout', routineId: routine?.id || null, day: dayKey(), start: Date.now(), end: null, notes: '', restEnd: null,
+    id: uid(), name: routine?.name || 'Workout', routineId: routine?.id || null, day: dayKey(), start: Date.now(), end: null, notes: '', restEnd: null, kcal: null, kcalGoal: routine?.kcal ?? null,
     items: clone(routine?.items || []).map((i) => ({ ...i, sets: planned(i) })),
   };
   saveActive();
@@ -53,6 +53,7 @@ register('session', () => {
   },
   h('p', { class: 'sub session-sub' }, h('b', { class: 'elapsed' }, fmtClock((Date.now() - a.start) / 1000)), count),
   itemsEditor(a.items, { mode: 'live', onchange: () => { saveActive(); updateCount(); }, ondone: startRest }),
+  kcalField(a.kcalGoal ? `Cardio calories, goal ${fmtNum(a.kcalGoal)}` : 'Cardio calories', a, saveActive),
   h('label', { class: 'field' }, 'Notes',
     h('textarea', { rows: 2, value: a.notes, maxlength: 1000, oninput: (e) => { a.notes = e.target.value; saveActive(); } })),
   button('Finish workout', finish, 'primary'));
@@ -78,12 +79,13 @@ async function finish() {
     const a = state.active;
     const sets = a.items.flatMap((i) => i.sets);
     const doneCount = sets.filter((x) => x.done && x.r).length;
-    if (!doneCount) return toast('Tick at least one set as done first');
+    if (!doneCount && !a.kcal) return toast('Tick a set or add your cardio calories first');
     const left = sets.length - doneCount;
     if (left && !(await ask({ title: 'Finish workout?', text: `${plural(left, 'set')} not ticked. Only ticked sets are saved.`, yes: 'Finish workout', no: 'Keep going' }))) return;
     const w = clone(a);
     delete w.restEnd;
     delete w.restTotal;
+    delete w.kcalGoal;
     w.end = Date.now();
     w.items = cleanItems(w.items.map((i) => ({ ...i, sets: i.sets.filter((x) => x.done) })));
     if (!(await commitActive(w))) { // keep it running if saving failed
@@ -124,6 +126,7 @@ register('finished', ({ id }) => {
   return page({ title: 'Workout saved' },
     h('dl', { class: 'tiles' }, [['Time', `${minutes(w)} min`], ['Sets', setCount(w)], ['Volume', `${fmtNum(volume(w), 0)} kg`]]
       .map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
+    w.kcal && h('p', null, `${fmtNum(w.kcal)} kcal of cardio`),
     prs.length > 0 && h('section', null, h('h2', null, plural(prs.length, 'new record')),
       h('div', { class: 'rows' }, prs.map((p) => h('p', { class: 'row static' }, icon('trophy'),
         h('span', null, exercise(p.exId).name, h('small', null, `${p.metric.name}, was ${fmtNum(p.best)} ${p.metric.unit}`)),

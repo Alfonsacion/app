@@ -26,6 +26,9 @@ body {
   font: 16px/1.4 var(--sans);
   padding: env(safe-area-inset-top) 0 calc(var(--tabs) + var(--safe-b));
   overscroll-behavior-y: none;
+  /* On iPhone, a page shorter than the screen makes iOS lift the fixed tab bar. Keep every page taller. */
+  min-height: calc(100vh + env(safe-area-inset-top));
+  min-height: calc(100lvh + env(safe-area-inset-top));
 }
 body.docked { padding-bottom: calc(var(--tabs) + var(--safe-b) + 68px); }
 /* Keeps the clock and battery readable when content scrolls under them. */
@@ -117,6 +120,8 @@ button:disabled { cursor: default; opacity: 1; }
 .gold .pips .on { background: var(--gold); }
 .red .pips .on { background: var(--red); }
 .page .calendar { gap: 6px; }
+.calendar h2 { padding: 12px 0 2px; }
+.week.head + h2 { padding-top: 0; }
 .week { display: grid; grid-template-columns: 50px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .week > span { font-size: 13px; color: var(--muted); }
 .week.head > span { text-align: center; }
@@ -162,6 +167,7 @@ textarea { resize: vertical; }
 
 .items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
 .page .item { gap: 6px; }
+.item-note { color: var(--action); font-size: 14px; }
 .item-head { display: flex; justify-content: space-between; align-items: center; margin-right: -10px; }
 .set { display: grid; grid-template-columns: 28px minmax(0, 1fr) 72px 60px; gap: 8px; align-items: center; min-height: 48px; }
 .live .set { grid-template-columns: 28px minmax(0, 1fr) 72px 60px 48px; }
