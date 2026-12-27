@@ -36,7 +36,7 @@ export const BUILT_IN = Object.entries(LIST).flatMap(([group, names]) => names.m
 // Example routines: [exercise, sets, reps, kg, note]. All values are samples to start from and edit.
 const SIDE = 'Weight per side';
 export const TEMPLATES = [
-  { name: 'Chest A', kcal: 400, items: [['Incline bench press', 3, 8, 80], ['Smith bench press', 2, 10, 35, SIDE], ['Chest press machine', 3, 10, 75],
+  { name: 'Chest A', kcal: 400, items: [['Bench press', 2, 5, 110], ['Incline bench press', 3, 8, 80], ['Smith bench press', 2, 10, 35, SIDE], ['Chest press machine', 3, 10, 75],
     ['Fly', 2, 12, 45], ['High-pulley triceps extension', 3, 12, 20, 'Position 12'], ['Triceps pushdown', 2, 10, 32.5]] },
   { name: 'Chest B', kcal: 600, items: [['Bench press', 2, 6, 105], ['Smith incline press', 3, 9, 30, SIDE], ['Fly', 2, 10, 40],
     ['Triceps pushdown', 3, 12, 30], ['High-pulley triceps extension', 2, 10, 17.5, 'Position 14']] },

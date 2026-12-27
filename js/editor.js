@@ -70,8 +70,13 @@ export const newItem = (exId, mode) => {
 };
 
 // mode: 'plan' (routine), 'live' (workout in progress) or 'edit' (past workout)
-export function itemsEditor(items, { mode, onchange, ondone, before, exceptId }) {
-  const root = h('div', { class: 'items' });
+// 'live' shows one card at a time, side by side: `at` is the open card, `last` the contents of the closing card.
+export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, at: open = 0, onmove, last: closing }) {
+  const live = mode === 'live';
+  const track = live && h('div', { class: 'track' });
+  const pips = live && h('nav', { class: 'cards-nav', 'aria-label': 'Exercises' });
+  const root = live ? h('div', { class: 'cards' }, pips, track) : h('div', { class: 'items' });
+  const complete = (item) => item.sets.length > 0 && item.sets.every((x) => x.done);
   const restOf = (item) => item.rest ?? state.settings.rest;
 
   function card(item) {
@@ -82,13 +87,14 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId })
     const at = () => items.indexOf(item);
     const move = (d) => {
       const i = at();
+      open = i + d;
       items.splice(i, 1);
       items.splice(i + d, 0, item);
       changed();
     };
     const options = () => menu(ex.name, [
-      at() > 0 && ['Move up', () => move(-1)],
-      at() < items.length - 1 && ['Move down', () => move(1)],
+      at() > 0 && ['Move earlier', () => move(-1)],
+      at() < items.length - 1 && ['Move later', () => move(1)],
       mode !== 'edit' && ['Rest time', () => sheet('Rest time', (close) => h('div', { class: 'rows' },
         [null, 0, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((v) => h('button', {
           type: 'button', class: item.rest === v ? 'row chosen' : 'row', onclick: () => { item.rest = v; close(); changed(); },
@@ -119,28 +125,37 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId })
         onvalue: (v) => { x[key] = v; onchange(); },
       });
       const w = input('w', kind.w, false), r = input('r', kind.r, ex.kind !== 'cardio');
-      const row = h('div', { class: `set${x.done && mode === 'live' ? ' done' : ''}` },
+      const tick = () => {
+        if (!x.done && !x.r) {
+          toast(`Add the ${{ Reps: 'reps', Sec: 'seconds', Min: 'minutes' }[kind.r]} first`);
+          return r.focus();
+        }
+        x.done = !x.done;
+        document.activeElement?.blur();
+        row.classList.toggle('done', x.done);
+        row.querySelector('.check').setAttribute('aria-pressed', String(x.done));
+        el.classList.toggle('complete', complete(item));
+        drawPips();
+        onchange();
+        if (!x.done) return;
+        ondone?.(restOf(item));
+        // Leave the green card in view for a moment, then move on.
+        if (complete(item)) setTimeout(() => { if (root.isConnected && open === at() && complete(item)) show(open + 1); }, 600);
+      };
+      const row = h('div', {
+        class: `set${x.done && live ? ' done' : ''}`,
+        onclick: live && ((e) => { if (!e.target.closest('input')) tick(); }),
+      },
         h('span', { class: 'n' }, i + 1),
         h('span', { class: 'last' }, last[i] ? fmtSet(ex.kind, last[i]) : '–'),
         w, r,
         mode === 'live' && h('button', {
           type: 'button', class: 'check', 'aria-pressed': String(!!x.done), 'aria-label': `Set ${i + 1} done, ${ex.name}`,
-          onclick: (e) => {
-            if (!x.done && !x.r) {
-              toast(`Add the ${{ Reps: 'reps', Sec: 'seconds', Min: 'minutes' }[kind.r]} first`);
-              return r.focus();
-            }
-            x.done = !x.done;
-            row.classList.toggle('done', x.done);
-            e.currentTarget.setAttribute('aria-pressed', String(x.done));
-            onchange();
-            if (x.done) ondone?.(restOf(item));
-          },
         }, icon('check')));
       return row;
     };
 
-    return h('section', { class: `item ${mode}` },
+    const el = h('section', { class: `item ${mode}${live && complete(item) ? ' complete' : ''}` },
       h('div', { class: 'item-head' },
         h('div', null, h('h2', null, ex.name),
           h('small', null, mode === 'edit' ? ex.group : `${ex.group}, ${restOf(item) ? `rest ${fmtClock(restOf(item))}` : 'no rest timer'}`)),
@@ -160,20 +175,57 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId })
           changed();
           toast('Set removed', 'Undo', () => { item.sets.push(gone); changed(); });
         }, 'text')));
+    return el;
   }
 
-  const draw = () => {
+  // ---------- one card at a time ----------
+  const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+  const place = () => track.scrollTo({ left: open * track.clientWidth, behavior: 'instant' });
+  function show(i) {
+    track.scrollTo({ left: i * track.clientWidth, behavior: smooth() });
+    window.scrollTo({ top: 0, behavior: smooth() });
+  }
+  function drawPips() {
+    pips.replaceChildren(...items.map((item, i) => h('button', {
+      type: 'button', class: complete(item) ? 'complete' : '', 'aria-current': open === i && 'true',
+      'aria-label': `Go to ${exercise(item.exId).name}${complete(item) ? ', done' : ''}`, onclick: () => show(i),
+    }, h('span', null, i + 1))),
+    h('button', { type: 'button', class: 'end', 'aria-current': open === items.length && 'true', 'aria-label': 'Go to finish', onclick: () => show(items.length) }, h('span', null, 'Finish')));
+  }
+  if (live) {
+    track.addEventListener('scroll', () => {
+      const i = Math.round(track.scrollLeft / track.clientWidth);
+      if (!root.isConnected || !(i >= 0) || i === open) return;
+      open = i;
+      drawPips();
+      onmove(i);
+    });
+    requestAnimationFrame(place); // the screen has no size until it is on the page
+  }
+
+  const addButton = () => button('Add exercise', async () => {
+    const id = await pickExercise();
+    if (!id) return;
+    items.push(newItem(id, mode));
+    if (live) open = items.length - 1;
+    onchange();
+    draw();
+    if (live) onmove(open);
+    else root.lastElementChild.previousElementSibling.scrollIntoView({ block: 'center' });
+  }, 'dashed', 'plus');
+
+  function draw() {
     const y = window.scrollY;
-    root.replaceChildren(...items.map(card), button('Add exercise', async () => {
-      const id = await pickExercise();
-      if (!id) return;
-      items.push(newItem(id, mode));
-      onchange();
-      draw();
-      root.lastElementChild.previousElementSibling.scrollIntoView({ block: 'center' });
-    }, 'dashed', 'plus'));
+    if (live) {
+      open = Math.min(open, items.length);
+      const slide = (content) => h('div', { class: 'slide' }, content);
+      track.replaceChildren(...items.map((i) => slide(card(i))),
+        slide(h('section', { class: 'item live closing' }, h('h2', null, items.length ? 'Finish up' : 'Add your first exercise'), addButton(), closing)));
+      drawPips();
+      if (root.isConnected) place();
+    } else root.replaceChildren(...items.map(card), addButton());
     if (root.isConnected) window.scrollTo(0, y);
-  };
+  }
   draw();
   return root;
 }

@@ -114,11 +114,12 @@ export function saveChinese(day, patch) {
   state.chinese.set(day, entry);
   return persist([['put', 'chinese', entry]]);
 }
-// Stores the finished workout and clears the running one in a single step, so neither can be lost.
-export function commitActive(workout) {
+// Stores the finished workout, updates its routine and clears the running one in a single step, so neither can be lost.
+export function commitActive(workout, routine) {
   state.workouts.set(workout.id, workout);
+  if (routine) state.routines.set(routine.id, routine);
   state.active = null;
-  return persist([['put', 'workouts', workout], ['delete', 'settings', 'active']]);
+  return persist([['put', 'workouts', workout], ['delete', 'settings', 'active'], ...(routine ? [['put', 'routines', routine]] : [])]);
 }
 export async function eraseAll() {
   await db.clearAll();

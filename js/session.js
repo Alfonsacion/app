@@ -52,11 +52,15 @@ register('session', () => {
     ])),
   },
   h('p', { class: 'sub session-sub' }, h('b', { class: 'elapsed' }, fmtClock((Date.now() - a.start) / 1000)), count),
-  itemsEditor(a.items, { mode: 'live', onchange: () => { saveActive(); updateCount(); }, ondone: startRest }),
-  kcalField(a.kcalGoal ? `Cardio calories, goal ${fmtNum(a.kcalGoal)}` : 'Cardio calories', a, saveActive),
-  h('label', { class: 'field' }, 'Notes',
-    h('textarea', { rows: 2, value: a.notes, maxlength: 1000, oninput: (e) => { a.notes = e.target.value; saveActive(); } })),
-  button('Finish workout', finish, 'primary'));
+  itemsEditor(a.items, {
+    mode: 'live', onchange: () => { saveActive(); updateCount(); }, ondone: startRest,
+    at: a.at || 0, onmove: (i) => { a.at = i; saveActive(); },
+    last: [
+      kcalField(a.kcalGoal ? `Cardio calories, goal ${fmtNum(a.kcalGoal)}` : 'Cardio calories', a, saveActive),
+      h('label', { class: 'field' }, 'Notes',
+        h('textarea', { rows: 2, value: a.notes, maxlength: 1000, oninput: (e) => { a.notes = e.target.value; saveActive(); } })),
+      button('Finish workout', finish, 'primary')],
+  }));
 });
 
 const rename = (a) => sheet('Rename workout', (close) => {
@@ -86,43 +90,50 @@ async function finish() {
     delete w.restEnd;
     delete w.restTotal;
     delete w.kcalGoal;
+    delete w.at;
     w.end = Date.now();
     w.items = cleanItems(w.items.map((i) => ({ ...i, sets: i.sets.filter((x) => x.done) })));
-    if (!(await commitActive(w))) { // keep it running if saving failed
+    const before = state.routines.get(a.routineId);
+    const routine = remembered(a);
+    const changed = !!routine && JSON.stringify(routine.items.map(planSets)) !== JSON.stringify(before.items.map(planSets));
+    if (!(await commitActive(w, routine))) { // keep it running if saving failed
       state.active = a;
       state.workouts.delete(w.id);
+      if (before) state.routines.set(before.id, before);
       return;
     }
-    replace('finished', { id: w.id });
+    replace('finished', { id: w.id, changed, full: routine && !sameExercises(a, routine) ? clone(a.items) : null });
   } finally { finishing = false; }
 }
 
-// Writes the weights and reps just done back into the routine, exercise by exercise.
-function routineUpdate(w) {
-  const r = state.routines.get(w.routineId);
+// The routine as it should be next time: this workout's weights, reps and sets, exercise by exercise.
+// Sets that weren't ticked stay in the plan, so a short day doesn't shrink the routine.
+const planSets = (item) => item.sets.map((x) => ({ w: x.w, r: x.r }));
+function remembered(a) {
+  const r = state.routines.get(a.routineId);
   if (!r) return null;
   const next = clone(r);
-  let differs = false;
   for (const item of next.items) {
-    const did = w.items.find((i) => i.key === item.key && i.exId === item.exId);
-    did?.sets.forEach((x, n) => {
-      const plan = item.sets[n];
-      if (plan && (plan.w ?? null) === x.w && plan.r === x.r) return;
-      differs = true;
-      item.sets[n] = { w: x.w, r: x.r };
-    });
+    const now = a.items.find((i) => i.key === item.key && i.exId === item.exId);
+    if (now) Object.assign(item, { sets: planSets(now), rest: now.rest ?? null, note: now.note || '' });
   }
-  return differs ? next : null;
+  return next;
 }
+const sameExercises = (a, r) => a.items.map((i) => i.key).join() === r.items.map((i) => i.key).join();
 
-register('finished', ({ id }) => {
+register('finished', (params) => {
+  const { id, changed, full } = params;
   const w = state.workouts.get(id);
   if (!w) return page({ title: 'Workout' }, empty('Workout deleted', 'This workout no longer exists.'));
   const prs = records(w);
-  const next = routineUpdate(w);
-  const update = next && h('section', { class: 'note' },
-    h('p', null, `Today’s numbers differ from your ${next.name} routine. Use them next time?`),
-    button(`Update ${next.name}`, () => { saveRoutine(next); update.replaceChildren(h('p', null, `${next.name} updated.`)); }, 'quiet'));
+  const routine = state.routines.get(w.routineId);
+  const update = routine && full && h('section', { class: 'note' },
+    h('p', null, `You changed which exercises are in ${routine.name}. Keep these exercises for next time?`),
+    button('Update exercises', () => {
+      saveRoutine({ ...routine, items: full.map((i) => ({ key: i.key, exId: i.exId, rest: i.rest ?? null, note: i.note || '', sets: planSets(i) })) });
+      params.full = null;
+      update.replaceChildren(h('p', null, `${routine.name} updated.`));
+    }, 'quiet'));
   return page({ title: 'Workout saved' },
     h('dl', { class: 'tiles' }, [['Time', `${minutes(w)} min`], ['Sets', setCount(w)], ['Volume', `${fmtNum(volume(w), 0)} kg`]]
       .map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
@@ -131,6 +142,7 @@ register('finished', ({ id }) => {
       h('div', { class: 'rows' }, prs.map((p) => h('p', { class: 'row static' }, icon('trophy'),
         h('span', null, exercise(p.exId).name, h('small', null, `${p.metric.name}, was ${fmtNum(p.best)} ${p.metric.unit}`)),
         h('b', null, `${fmtNum(p.value)} ${p.metric.unit}`))))),
+    routine && changed && h('p', { class: 'muted' }, `${routine.name} will start from today’s numbers next time.`),
     update,
     h('div', { class: 'stack' },
       button('Done', async () => { await back({ force: true }); goIn('overview'); }, 'primary'),
