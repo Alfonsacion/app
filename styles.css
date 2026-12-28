@@ -170,7 +170,8 @@ button:disabled { cursor: default; opacity: 1; }
 .types [aria-pressed=true] { background: var(--gold); color: var(--on-action); }
 
 /* ---------- chinese ---------- */
-.words label { display: grid; gap: 6px; justify-items: center; color: var(--muted); }
+.words { gap: 10px; }
+.amount.centered label { justify-items: center; }
 .chips { display: flex; justify-content: center; gap: 10px; }
 .tasks { padding: 0 14px; border-radius: 16px; background: var(--raised); }
 .task + .task { border-top: 1px solid var(--line); }

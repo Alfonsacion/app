@@ -1,19 +1,10 @@
-import { h, page, register, go, refresh, iconButton, numField, icon, solid } from './ui.js';
+import { h, page, register, go, refresh, iconButton, amountField, icon, solid } from './ui.js';
 import { state, dayKey, addDays, niceDay, fmtDay, saveChinese, parseNum, plural, fmtNum, chineseStreak, studied, taskText, week, weekStart } from './state.js';
 import { barChart } from './charts.js';
 
 function inputs(day, changed) {
   const entry = () => state.chinese.get(day) || { words: 0, task: false, block: false };
   const set = (patch) => { saveChinese(day, patch); changed(); };
-  const field = numField({
-    value: entry().words || '', label: 'Words revised', int: true, parse: parseNum, cls: 'huge',
-    onvalue: (v) => set({ words: v || 0 }),
-  });
-  const add = (n) => h('button', { type: 'button', class: 'chip', 'aria-label': `Add ${n} words`, onclick: () => {
-    const words = Math.min(9999, entry().words + n);
-    field.value = words;
-    set({ words });
-  } }, `+${n}`);
   const check = (key, label, hint, mark) => {
     const el = h('button', { type: 'button', class: `task ${key}`, 'aria-pressed': String(!!entry()[key]), onclick: () => {
       set({ [key]: !entry()[key] });
@@ -22,9 +13,8 @@ function inputs(day, changed) {
     return el;
   };
   return [
-    h('section', { class: 'words' },
-      h('label', null, 'Words revised', field),
-      h('div', { class: 'chips' }, [5, 10, 20, 50].map(add)),
+    h('div', { class: 'page-part words' },
+      amountField({ value: entry().words, label: 'Words revised', unit: 'words', steps: [5, 10, 20, 50], parse: parseNum, onvalue: (v) => set({ words: v || 0 }) }),
       h('p', { class: 'muted center' }, 'Saved automatically')),
     h('div', { class: 'tasks' },
       check('task', 'Super Chinese task', 'Tap when it is completed', icon('check')),

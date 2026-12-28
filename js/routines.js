@@ -96,6 +96,6 @@ register('routine-edit', (params) => {
   };
   return page({ title: isNew ? 'New routine' : 'Edit routine', action: button('Save', save, 'text') },
     name, types, itemsEditor(draft.items, { mode: 'plan', alts, onchange: () => { dirty(); types.draw(); } }),
-    kcalField('Cardio goal in calories (optional)', draft, dirty),
+    kcalField('Cardio goal in calories (optional)', draft, dirty, ''),
     button('Save routine', save, 'primary'));
 });

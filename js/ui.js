@@ -158,6 +158,17 @@ export const numField = ({ value, label, int, onvalue, parse, cls = '' }) => {
   });
   return el;
 };
+// A number with buttons that add to it. `unit` names what is added, for VoiceOver.
+export function amountField({ value, label, unit, steps, parse, onvalue, cls = 'huge' }) {
+  let now = value || 0;
+  const field = numField({ value: value || '', label, int: true, parse, cls, onvalue: (v) => { now = v || 0; onvalue(v); } });
+  return h('section', { class: cls ? 'amount centered' : 'amount' },
+    h('label', { class: 'field' }, label, field),
+    h('div', { class: 'chips' }, steps.map((n) => h('button', {
+      type: 'button', class: 'chip', 'aria-label': `Add ${n} ${unit}`,
+      onclick: () => { now = Math.min(9999, now + n); field.value = now; onvalue(now); },
+    }, `+${n}`))));
+}
 export const segmented = (options, value, onpick, label) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
   options.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: () => onpick(v) }, text)));
 export const toggle = (label, checked, onchange, hint) => h('label', { class: 'toggle' },

@@ -1,5 +1,5 @@
 // The exercise-and-sets editor shared by routines, running workouts and past workouts.
-import { h, icon, solid, button, iconButton, sheet, ask, menu, toast, numField } from './ui.js';
+import { h, icon, solid, button, iconButton, sheet, ask, menu, toast, numField, amountField } from './ui.js';
 import { state, exercise, lastSets, lastNote, averageTimes, fmtSet, parseNum, uid, saveExercise, exerciseUsed, workoutsDesc, iconOf, fmtClock, clone } from './state.js';
 import { KINDS, GROUPS, DAY_TYPES } from './exercises.js';
 
@@ -323,7 +323,8 @@ export function iconPicker(target, onchange) {
 export const badge = (x) => iconOf(x) && h('span', { class: 'badge' }, solid(iconOf(x)));
 
 // The calories live on the workout (or the routine, as a goal), not in a set.
-export const kcalField = (label, target, onchange) => h('label', { class: 'field' }, label,
-  numField({ value: target.kcal, label, int: true, parse: parseNum, onvalue: (v) => { target.kcal = v; onchange(); } }));
+export const kcalField = (label, target, onchange, cls) => amountField({
+  value: target.kcal, label, unit: 'calories', steps: [10, 50, 100, 200], parse: parseNum, cls, onvalue: (v) => { target.kcal = v; onchange(); },
+});
 
 export const cleanItems = (items) => clone(items).map((i) => ({ ...i, sets: i.sets.filter((x) => x.r) })).filter((i) => i.sets.length);
