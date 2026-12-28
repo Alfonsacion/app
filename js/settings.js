@@ -1,5 +1,5 @@
 import { h, page, register, refresh, stepper, toggle, button, ask, menu, toast } from './ui.js';
-import { state, savePrefs, saveExercise, deleteExercise, exerciseUsed, eraseAll, fmtClock } from './state.js';
+import { state, savePrefs, saveExercise, deleteExercise, exerciseUsed, eraseAll } from './state.js';
 import { exerciseForm } from './editor.js';
 
 register('settings', () => {
@@ -17,8 +17,6 @@ register('settings', () => {
       stepper('Workout days', p.workoutGoal, 1, 7, 1, String, (v) => savePrefs({ workoutGoal: v })),
       stepper('Chinese days', p.chineseGoal, 1, 7, 1, String, (v) => savePrefs({ chineseGoal: v }))),
     h('section', null, h('h2', null, 'During a workout'),
-      stepper('Rest between sets', p.rest, 0, 600, 15, (v) => (v ? fmtClock(v) : 'Off'), (v) => savePrefs({ rest: v })),
-      toggle('Sound when rest ends', p.sound, (v) => savePrefs({ sound: v }), 'Only while the app is on screen'),
       toggle('Keep the screen on', p.awake, (v) => savePrefs({ awake: v }))),
     h('section', null, h('h2', null, 'Your own exercises'),
       custom.length

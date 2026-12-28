@@ -1,6 +1,6 @@
 // The exercise-and-sets editor shared by routines, running workouts and past workouts.
 import { h, icon, solid, button, iconButton, sheet, ask, menu, toast, numField } from './ui.js';
-import { state, exercise, lastSets, lastNote, fmtSet, parseNum, uid, saveExercise, exerciseUsed, workoutsDesc, iconOf, fmtClock, clone } from './state.js';
+import { state, exercise, lastSets, lastNote, averageTimes, fmtSet, parseNum, uid, saveExercise, exerciseUsed, workoutsDesc, iconOf, fmtClock, clone } from './state.js';
 import { KINDS, GROUPS, DAY_TYPES } from './exercises.js';
 
 export function exerciseForm(existing, name = '', kind) {
@@ -95,14 +95,13 @@ function flipItem(item, flips, alt) {
 // mode: 'plan' (routine), 'live' (workout in progress) or 'edit' (past workout)
 // `alts` holds the alternatives by item key; `flips` the exercises flipped in this workout, with the side that isn't showing.
 // 'live' shows one card at a time, side by side: `at` is the open card, `last` the contents of the closing card.
-export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, alts = {}, flips = {}, at: open = 0, onmove, last: closing }) {
+export function itemsEditor(items, { mode, onchange, clock, before, exceptId, alts = {}, flips = {}, at: open = 0, onmove, last: closing }) {
   const live = mode === 'live';
   const track = live && h('div', { class: 'track' });
   const pips = live && h('nav', { class: 'cards-nav', 'aria-label': 'Exercises' });
   const root = live ? h('div', { class: 'cards' }, pips, track) : h('div', { class: 'items' });
   const complete = (item) => item.sets.length > 0 && item.sets.every((x) => x.done);
   const shown = (item) => exercise(flips[item.key]?.on ? flips[item.key].exId : item.exId);
-  const restOf = (item) => item.rest ?? state.settings.rest;
 
   function card(item) {
     const ex = shown(item);
@@ -143,10 +142,6 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
     const options = () => menu(ex.name, [
       at() > 0 && ['Move earlier', () => move(-1)],
       at() < items.length - 1 && ['Move later', () => move(1)],
-      mode !== 'edit' && ['Rest time', () => sheet('Rest time', (close) => h('div', { class: 'rows' },
-        [null, 0, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((v) => h('button', {
-          type: 'button', class: item.rest === v ? 'row chosen' : 'row', onclick: () => { item.rest = v; close(); changed(); },
-        }, v === null ? `Default (${state.settings.rest ? fmtClock(state.settings.rest) : 'off'})` : v ? fmtClock(v) : 'No rest timer'))))],
       !live && [item.note ? 'Edit note' : 'Add note', () => sheet(`Note for ${ex.name}`, (close) => {
         const input = h('textarea', { rows: 4, value: item.note || '', maxlength: NOTE_MAX, placeholder: NOTE_HINT, 'aria-label': 'Note' });
         return [input, button('Save note', () => { item.note = input.value.trim(); close(); changed(); }, 'primary')];
@@ -184,11 +179,12 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
         row.querySelector('.check').setAttribute('aria-pressed', String(x.done));
         el.classList.toggle('complete', complete(item));
         drawPips();
+        clock[x.done ? 'check' : 'uncheck'](item, i);
         onchange();
+        el.parentElement.querySelector('.times').replaceWith(times(item));
         if (!x.done) return;
-        ondone?.(restOf(item));
-        // Leave the green card in view for a moment, then move on.
-        if (complete(item)) setTimeout(() => { if (root.isConnected && open === at() && complete(item) && !document.activeElement?.closest('.pad')) show(open + 1); }, 600);
+        // Leave the green card and the time of the last set in view for a moment, then move on.
+        if (complete(item)) setTimeout(() => { if (root.isConnected && open === at() && complete(item) && !document.activeElement?.closest('.pad')) show(open + 1); }, 1500);
       };
       const row = h('div', {
         class: `set${x.done && live ? ' done' : ''}`,
@@ -206,7 +202,7 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
     const el = h('section', { class: `item ${mode}${live && complete(item) ? ' complete' : ''}` },
       h('div', { class: 'item-head' },
         h('div', null, h('h2', null, ex.name),
-          h('small', null, mode === 'edit' ? ex.group : `${flipped ? `Instead of ${original.name}` : ex.group}, ${restOf(item) ? `rest ${fmtClock(restOf(item))}` : 'no rest timer'}`)),
+          h('small', null, flipped ? `Instead of ${original.name}` : ex.group)),
         iconButton('more', `Options for ${ex.name}`, options)),
       mode === 'plan' && h('div', { class: 'alt' }, button(alt ? `Alternative: ${exercise(alt.exId).name}` : 'Add alternative', altMenu, 'text', 'flip')),
       live && other && h('div', { class: 'alt' }, button(`Flip${flipped ? ' back' : ''} to ${other.name}`, flip, 'text', 'flip')),
@@ -218,6 +214,7 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
         button('Add set', () => {
           const p = item.sets.at(-1);
           item.sets.push({ w: p?.w ?? null, r: p?.r ?? null, done: mode === 'edit' });
+          clock?.forget(item, item.sets.length - 1);
           changed();
         }, 'text', 'plus'),
         item.sets.length > 1 && button('Remove set', () => {
@@ -226,6 +223,22 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
           toast('Set removed', 'Undo', () => { item.sets.push(gone); changed(); });
         }, 'text')));
     return el;
+  }
+
+  // One block per set: the usual time, and once the set is checked, today's time against it.
+  function times(item) {
+    const averages = averageTimes(item.exId);
+    return h('div', { class: 'times', role: 'group', 'aria-label': `Set times for ${shown(item).name}` }, item.sets.map((x, i) => {
+      const avg = averages[i];
+      const now = x.done ? clock.seconds(item, i) : null;
+      const diff = now != null && avg != null ? now - avg : null;
+      return h('div', { class: diff ? (diff < 0 ? 'faster' : 'slower') : '' },
+        h('small', null, `Set ${i + 1}`),
+        h('b', null, now != null ? fmtClock(now) : avg != null ? fmtClock(avg) : '–'),
+        h('small', null, now == null ? (avg != null ? 'average' : 'no average yet')
+          : avg == null ? 'first time' : `${diff ? `${fmtClock(Math.abs(diff))} ${diff < 0 ? 'faster' : 'slower'}` : 'same as average'}`),
+        diff != null && h('small', null, `average ${fmtClock(avg)}`));
+    }));
   }
 
   // The notes pad under each card. It grows with the text, so nothing is hidden inside it.
@@ -286,7 +299,7 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
     if (live) {
       open = Math.min(open, items.length);
       const slide = (content) => h('div', { class: 'slide' }, content);
-      track.replaceChildren(...items.map((i) => slide([card(i), pad(i)])),
+      track.replaceChildren(...items.map((i) => slide([card(i), pad(i), times(i)])),
         slide(h('section', { class: 'item live closing' }, h('h2', null, items.length ? 'Finish up' : 'Add your first exercise'), addButton(), closing)));
       drawPips();
       if (root.isConnected) place();

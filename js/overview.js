@@ -1,7 +1,9 @@
 import { h, page, register, go, goIn, iconButton, sheet, button, solid, wen } from './ui.js';
-import { state, dayKey, addDays, weekStart, week, weekDays, workoutsByDay, fmtDay, studied, workoutsDesc, iconOf, taskText, goldWorkout, goldChinese, goldRule, weekLevel, weekRules,
+import { state, dayKey, addDays, weekStart, week, weekDays, workoutsByDay, fmtDay, studied, workoutsDesc, iconOf, taskText, goldWorkout, goldChinese, weekLevel,
   chineseStreak, goalWeeks, firstWeek, plural, setCount } from './state.js';
 import { DAY_TYPES } from './exercises.js';
+
+const WEEKS_AHEAD = 6;
 
 function dayText(day, workout, gold) {
   const c = state.chinese.get(day);
@@ -49,41 +51,34 @@ register('overview', () => {
       class: `day${w ? ' w' : ''}${golden.has(day) ? ' w-full' : ''}${c ? ' c' : ''}${goldChinese(day) ? ' c-full' : ''}${day === today ? ' today' : ''}`,
     }, h('i'), h('i'), type && solid(type), c && (state.chinese.get(day).block ? solid('crown') : wen()));
   };
-  // First week at the top, next week at the bottom. A week belongs to the month of its Monday, so every row has 7 days.
+  // First week at the top, the coming weeks at the bottom. A week belongs to the month of its Monday, so every row has 7 days.
   const rows = [], byDay = workoutsByDay();
-  let month = '', next;
-  for (let monday = firstWeek(); monday <= addDays(start, 7); monday = addDays(monday, 7)) {
+  let month = '', last, thisWeek;
+  for (let monday = firstWeek(); monday <= addDays(start, 7 * WEEKS_AHEAD); monday = addDays(monday, 7)) {
     if (monday.slice(0, 7) !== month) {
       month = monday.slice(0, 7);
       rows.push(h('h2', null, fmtDay(monday, { month: 'long', year: month.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric' })));
     }
-    const { level } = weekLevel(monday, byDay);
-    next = h('div', { class: `week ${level && `week-${level}`}` }, weekDays(monday).map((d) => cell(d, level)));
-    rows.push(next);
+    const level = weekLevel(monday, byDay);
+    last = h('div', { class: `week ${level && `week-${level}`}` }, weekDays(monday).map((d) => cell(d, level)));
+    if (monday === start) thisWeek = last;
+    rows.push(last);
   }
 
-  const objective = weekLevel(start);
   const el = page({ title: 'Overview', root: true, action: iconButton('gear', 'Settings', () => go('settings')) },
     h('div', { class: 'overview-top' }, h('section', { class: 'goals' },
       progress('Workouts', now.workouts, workoutGoal,
         gw > 1 ? `Goal reached ${gw} weeks in a row` : now.workouts >= workoutGoal ? 'Goal reached' : 'days this week', 'workouts'),
       progress('Chinese', now.chinese, chineseGoal,
         cs > 1 ? `${cs} days in a row` : 'days this week', 'chinese')),
-    h('p', { class: 'objective' }, objective.level && h('b', null, objective.level === 'gold' ? 'Gold week! ' : 'Green week! '), objective.next || 'Every objective is done.'),
     h('div', { class: 'week head', 'aria-hidden': 'true' }, [...'MTWTFSS'].map((d) => h('span', null, d)))),
-    h('section', { class: 'calendar' },
-      rows,
-      h('div', { class: 'legend' },
-        h('span', null, h('i', { class: 'day w' }, h('i'), h('i')), 'Workout'),
-        h('span', null, h('i', { class: 'day c' }, h('i'), h('i')), 'Chinese'),
-        h('span', null, h('i', { class: 'day w c w-full c-full' }, h('i'), h('i')), 'Gold'),
-        h('span', null, solid('crown'), 'Block')),
-      h('p', { class: 'muted center legend-rule' }, goldRule),
-      weekRules.map((r) => h('p', { class: 'muted center legend-rule' }, r))));
-  // Opens with this week and the next one in view, once there are too many weeks for one screen.
+    h('section', { class: 'calendar' }, rows));
+  // Opens with this week and the coming ones in view. If they don't all fit, this week goes first.
   el.home = () => {
+    const y = window.scrollY;
     const free = document.getElementById('tabs').getBoundingClientRect().top - (state.active ? 76 : 0) - 12;
-    return Math.max(0, next.getBoundingClientRect().bottom + window.scrollY - free);
+    const head = el.querySelector('.overview-top').offsetHeight + el.querySelector('.bar').offsetHeight;
+    return Math.max(0, Math.min(last.getBoundingClientRect().bottom + y - free, thisWeek.getBoundingClientRect().top + y - head - 60));
   };
   // Only the gold weeks on screen are animated, to save battery.
   const watcher = new IntersectionObserver((list) => { for (const x of list) x.target.classList.toggle('moving', x.isIntersecting); });

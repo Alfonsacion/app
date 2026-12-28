@@ -1,4 +1,4 @@
-// A workout in progress: starting it, the rest timer, and finishing.
+// A workout in progress: starting it, timing the sets, and finishing.
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
 import { state, saveActive, commitActive, saveRoutine, altsOf, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf } from './state.js';
 import { itemsEditor, cleanItems, kcalField, badge } from './editor.js';
@@ -15,9 +15,8 @@ export async function startWorkout(routine) {
     if (await ask({ title: 'A workout is already running', text: `${state.active.name} hasn’t been finished yet.`, yes: 'Go to that workout' })) goIn('workouts', 'session');
     return;
   }
-  unlockSound();
   state.active = {
-    id: uid(), name: routine?.name || 'Workout', routineId: routine?.id || null, icon: routine ? iconOf(routine) : undefined, day: dayKey(), start: Date.now(), end: null, notes: '', restEnd: null, kcal: null, kcalGoal: routine?.kcal ?? null,
+    id: uid(), name: routine?.name || 'Workout', routineId: routine?.id || null, icon: routine ? iconOf(routine) : undefined, day: dayKey(), start: Date.now(), end: null, notes: '', mark: Date.now(), times: {}, kcal: null, kcalGoal: routine?.kcal ?? null,
     items: clone(routine?.items || []).map((i) => ({ ...i, sets: planned(i) })),
   };
   saveActive();
@@ -54,7 +53,7 @@ register('session', () => {
   },
   h('p', { class: 'sub session-sub' }, h('b', { class: 'elapsed' }, fmtClock((Date.now() - a.start) / 1000)), count),
   itemsEditor(a.items, {
-    mode: 'live', alts: altsOf(a.routineId), flips: a.flips, onchange: () => { saveActive(); updateCount(); }, ondone: startRest,
+    mode: 'live', alts: altsOf(a.routineId), flips: a.flips, onchange: () => { saveActive(); updateCount(); }, clock: setClock(a),
     at: a.at || 0, onmove: (i) => { a.at = i; saveActive(); },
     last: [
       kcalField(a.kcalGoal ? `Cardio calories, goal ${fmtNum(a.kcalGoal)}` : 'Cardio calories', a, saveActive),
@@ -88,27 +87,61 @@ async function finish() {
     const left = sets.length - doneCount;
     if (left && !(await ask({ title: 'Finish workout?', text: `${plural(left, 'set')} not ticked. Only ticked sets are saved.`, yes: 'Finish workout', no: 'Keep going' }))) return;
     const w = clone(a);
-    delete w.restEnd;
-    delete w.restTotal;
+    for (const key of ['restEnd', 'restTotal', 'mark', 'times']) delete w[key];
     delete w.kcalGoal;
     delete w.at;
     delete w.flips;
     w.end = Date.now();
     w.items = cleanItems(w.items.map((i) => ({ ...i, sets: i.sets.filter((x) => x.done) })));
     const before = state.routines.get(a.routineId);
-    const { alternatives, finished } = state;
+    const { alternatives, finished, times } = state;
     const originals = originalItems(a);
     const routine = remembered(a, originals);
     const changed = !!routine && JSON.stringify(routine.items.map(planSets)) !== JSON.stringify(before.items.map(planSets));
-    if (!(await commitActive(w, routine, rememberedAlts(a), doneCount === sets.length))) { // keep it running if saving failed
+    if (!(await commitActive(w, routine, rememberedAlts(a), doneCount === sets.length, setTimes(a)))) { // keep it running if saving failed
       state.active = a;
       state.workouts.delete(w.id);
-      Object.assign(state, { alternatives, finished });
+      Object.assign(state, { alternatives, finished, times });
       if (before) state.routines.set(before.id, before);
       return;
     }
     replace('finished', { id: w.id, changed, full: routine && !sameExercises(a, routine) ? clone(originals) : null });
   } finally { finishing = false; }
+}
+
+// How long each set takes: from checking the previous set, of any exercise, to checking this one.
+// The first set counts from the start of the workout. Nothing runs in between; only the moments of checking are kept.
+function setClock(a) {
+  // A workout started before the app measured this has no starting point, so it begins now.
+  a.mark ??= a.items.some((i) => i.sets.some((x) => x.done)) ? Date.now() : a.start;
+  a.times ??= {};
+  const of = (item) => (a.times[item.key] ??= {});
+  return {
+    check(item, i) {
+      if (of(item)[i]) return; // checked again after a correction: keep its first time
+      const at = Date.now();
+      of(item)[i] = { from: a.mark, at };
+      a.mark = at;
+    },
+    uncheck(item, i) { // undoing the latest check puts the clock back to where it was
+      const t = of(item)[i];
+      if (t?.at !== a.mark) return;
+      a.mark = t.from;
+      delete of(item)[i];
+    },
+    forget(item, i) { delete of(item)[i]; },
+    seconds(item, i) { const t = of(item)[i]; return t ? Math.max(0, Math.round((t.at - t.from) / 1000)) : null; },
+  };
+}
+function setTimes(a) {
+  const clock = setClock(a), all = {};
+  for (const item of a.items) {
+    item.sets.forEach((x, i) => {
+      const sec = x.done ? clock.seconds(item, i) : null;
+      if (sec != null) (all[item.exId] ??= []).push([i, sec]);
+    });
+  }
+  return all;
 }
 
 // The routine as it should be next time: this workout's weights, reps and sets, exercise by exercise.
@@ -179,90 +212,24 @@ register('finished', (params) => {
       button('See workout', () => go('workout', { id }), 'quiet')));
 });
 
-// ---------- rest timer and the bar above the tabs ----------
-let audio;
-function unlockSound() { // iOS only allows sound that was set up by a tap
-  try {
-    if (navigator.audioSession) navigator.audioSession.type = 'ambient'; // mix with music instead of pausing it
-    audio ??= new AudioContext();
-    audio.resume();
-  } catch { audio = null; }
-}
-function beep() {
-  if (!audio || !state.settings.sound) return;
-  [0, 0.25, 0.5].forEach((t, i) => {
-    const o = audio.createOscillator(), g = audio.createGain();
-    const at = audio.currentTime + t;
-    o.frequency.value = i === 2 ? 1175 : 880;
-    g.gain.setValueAtTime(0.3, at);
-    g.gain.exponentialRampToValueAtTime(0.001, at + 0.2);
-    o.connect(g).connect(audio.destination);
-    o.start(at);
-    o.stop(at + 0.2);
-  });
-}
-
-function startRest(seconds) {
-  if (!seconds) return;
-  if (state.settings.sound) unlockSound();
-  Object.assign(state.active, { restEnd: Date.now() + seconds * 1000, restTotal: seconds });
-  saveActive();
-  drawDock();
-}
-function shiftRest(sec) {
-  const a = state.active;
-  if (!a?.restEnd) return;
-  a.restEnd = Math.max(Date.now(), a.restEnd + sec * 1000);
-  a.restTotal = Math.max(a.restTotal + sec, 1);
-  saveActive();
-  tick();
-}
-function stopRest() {
-  if (state.active) { state.active.restEnd = null; saveActive(); }
-  drawDock();
-}
-
-let ui = {};
+// ---------- the bar above the tabs, shown on other screens while a workout is running ----------
 export function drawDock() {
   const dock = document.getElementById('dock');
   const a = state.active;
-  const inSession = where().name === 'session';
-  const resting = !!a?.restEnd;
-  ui = {};
-  dock.hidden = !a || (inSession && !resting);
+  dock.hidden = !a || where().name === 'session';
   document.body.classList.toggle('docked', !dock.hidden);
   if (dock.hidden) return dock.replaceChildren();
   const open = () => goIn('workouts', 'session');
-  ui.time = h('b', { class: 'dock-time' });
-  if (resting) ui.fill = h('i', { class: 'dock-fill' });
-  dock.replaceChildren(...[
-    ui.fill,
-    inSession
-      ? h('span', { class: 'dock-main' }, h('small', null, 'Rest'), ui.time)
-      : h('button', { type: 'button', class: 'dock-main', onclick: open }, h('small', null, resting ? `Rest, ${a.name}` : a.name), ui.time),
-    ...(resting
-      ? [h('button', { type: 'button', class: 'chip', 'aria-label': '15 seconds less', onclick: () => shiftRest(-15) }, '−15'),
-        h('button', { type: 'button', class: 'chip', 'aria-label': '15 seconds more', onclick: () => shiftRest(15) }, '+15'),
-        h('button', { type: 'button', class: 'chip', onclick: stopRest }, 'Skip')]
-      : [button('Continue', open, 'primary small')]),
-  ].filter(Boolean));
+  dock.replaceChildren(
+    h('button', { type: 'button', class: 'dock-main', onclick: open }, h('small', null, a.name), h('b', { class: 'dock-time elapsed' })),
+    button('Continue', open, 'primary small'));
   tick();
 }
 
 function tick() {
-  const a = state.active;
-  if (!a) return;
-  const elapsed = fmtClock((Date.now() - a.start) / 1000);
+  if (!state.active) return;
+  const elapsed = fmtClock((Date.now() - state.active.start) / 1000);
   for (const el of document.querySelectorAll('.elapsed')) el.textContent = elapsed;
-  if (a.restEnd) {
-    const left = (a.restEnd - Date.now()) / 1000;
-    if (left <= 0) {
-      if (left > -3) { beep(); toast('Rest is over, next set'); } // stay quiet if the app was asleep when it ended
-      return stopRest();
-    }
-    if (ui.time) ui.time.textContent = fmtClock(Math.ceil(left));
-    ui.fill?.style.setProperty('transform', `scaleX(${Math.min(1, left / a.restTotal)})`);
-  } else if (ui.time) ui.time.textContent = elapsed;
 }
 
 let lock = null;

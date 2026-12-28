@@ -66,8 +66,8 @@ function render(scroll) {
   const { name, params } = top();
   current = views[name](params);
   document.getElementById('view').replaceChildren(current);
+  afterRender(); // first, because the bar above the tabs changes the page's height
   window.scrollTo(0, scroll || current.home?.() || 0); // a screen can choose where it opens
-  afterRender();
 }
 const remember = () => { if (tab) top().scroll = window.scrollY; };
 

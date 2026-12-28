@@ -2,10 +2,11 @@
 import * as db from './db.js';
 import { BUILT_IN, KINDS } from './exercises.js';
 
-const DEFAULTS = { workoutGoal: 3, chineseGoal: 5, rest: 90, sound: true, awake: true };
+const DEFAULTS = { workoutGoal: 3, chineseGoal: 5, awake: true };
 export const state = {
   exercises: new Map(), routines: new Map(), workouts: new Map(), chinese: new Map(),
   settings: { ...DEFAULTS }, active: null,
+  times: {}, // workout id → exercise id → [[set index, seconds]]
   finished: {}, // workout id → whether every set was ticked (a workout itself only keeps the ticked ones)
   alternatives: {}, // routine id → item key → { exId, sets, note }: what to do when the exercise itself isn't possible
 };
@@ -61,6 +62,7 @@ export async function load() {
   state.active = kv.active ?? null;
   state.alternatives = kv.alternatives ?? {};
   state.finished = kv.finished ?? {};
+  state.times = kv.times ?? {};
   if (!kv.migrated) await migrate();
 }
 
@@ -132,12 +134,14 @@ export function saveChinese(day, patch) {
   return persist([['put', 'chinese', entry]]);
 }
 // Stores the finished workout, updates its routine and clears the running one in a single step, so neither can be lost.
-export function commitActive(workout, routine, alts, everySet) {
+export function commitActive(workout, routine, alts, everySet, times) {
+  state.times = { ...state.times, [workout.id]: times };
   state.finished = { ...state.finished, [workout.id]: everySet };
   state.workouts.set(workout.id, workout);
   state.active = null;
   return persist([['put', 'workouts', workout], ['delete', 'settings', 'active'],
-    ['put', 'settings', { key: 'finished', value: state.finished }], ...(routine ? routineOps(routine, alts) : [])]);
+    ['put', 'settings', { key: 'finished', value: state.finished }],
+    ['put', 'settings', { key: 'times', value: state.times }], ...(routine ? routineOps(routine, alts) : [])]);
 }
 export async function eraseAll() {
   await db.clearAll();
@@ -159,7 +163,6 @@ const matchesRoutine = (w) => {
 const everySetDone = (w) => w.items.length > 0 && (state.finished[w.id] ?? (!w.routineId || matchesRoutine(w)));
 export const goldWorkout = (w) => w.kcal > GOLD_KCAL && everySetDone(w);
 export const goldChinese = (day) => { const c = state.chinese.get(day); return !!c && c.words > GOLD_WORDS && c.task; };
-export const goldRule = `Gold: every set done and over ${GOLD_KCAL} kcal, or over ${GOLD_WORDS} words and the Super Chinese task`;
 // Adding the missing sets to a past workout completes it.
 export function saveEditedWorkout(w) {
   if (state.finished[w.id] === false && matchesRoutine(w)) {
@@ -200,6 +203,14 @@ export function history(exId, exceptId) {
 export const lastSets = (exId, before = Infinity, exceptId) =>
   history(exId, exceptId).filter((h) => h.workout.start < before).at(-1)?.sets ?? [];
 
+// Average seconds for each set of an exercise, over the workouts still in the history.
+export function averageTimes(exId) {
+  const all = [];
+  for (const [id, byExercise] of Object.entries(state.times)) {
+    if (state.workouts.has(id)) for (const [i, sec] of byExercise[exId] || []) (all[i] ??= []).push(sec);
+  }
+  return Array.from(all, (x) => x && Math.round(x.reduce((a, b) => a + b, 0) / x.length));
+}
 // What was written under this exercise the last time it was done.
 export const lastNote = (exId) => workoutsDesc().flatMap((w) => w.items).find((i) => i.exId === exId)?.note || '';
 
@@ -279,14 +290,6 @@ const OBJECTIVES = {
   green: { workouts: 4, words: 500, modules: 1 },
   gold: { workouts: 4, types: 4, kcal: 2500, words: 700, modules: 3 },
 };
-const objectiveText = (goals) => {
-  const parts = Object.entries(goals).map(([k, n]) => ({
-    workouts: plural(n, 'workout'), types: plural(n, 'workout type'), kcal: `${fmtNum(n)} kcal`, words: plural(n, 'word'), modules: plural(n, 'Chinese block'),
-  }[k]));
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
-};
-export const weekRules = [`Green week: ${objectiveText(OBJECTIVES.green)}`, `Gold week: ${objectiveText(OBJECTIVES.gold)}`];
-// level: '', 'green' or 'gold'; next: what is still missing for the following level.
 export function workoutsByDay() {
   const map = new Map();
   for (const w of state.workouts.values()) map.set(w.day, [...(map.get(w.day) || []), w]);
@@ -302,11 +305,8 @@ export function weekLevel(start, byDay = workoutsByDay()) {
     kcal: sum(list, (w) => w.kcal || 0),
     modules: days.filter((d) => state.chinese.get(d)?.block).length,
   };
-  const missing = (goals) => Object.fromEntries(Object.entries(goals).filter(([k, n]) => total[k] < n).map(([k, n]) => [k, n - total[k]]));
-  const green = missing(OBJECTIVES.green), gold = missing(OBJECTIVES.gold);
-  if (!Object.keys(gold).length) return { level: 'gold', next: '' };
-  if (!Object.keys(green).length) return { level: 'green', next: `Left for a gold week: ${objectiveText(gold)}` };
-  return { level: '', next: `Left for a green week: ${objectiveText(green)}` };
+  const reached = (goals) => Object.entries(goals).every(([k, n]) => total[k] >= n);
+  return reached(OBJECTIVES.gold) ? 'gold' : reached(OBJECTIVES.green) ? 'green' : '';
 }
 export function goalWeeks() { // weeks in a row that reached the workout goal
   let start = weekStart(dayKey());
