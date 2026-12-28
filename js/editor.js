@@ -1,12 +1,11 @@
 // The exercise-and-sets editor shared by routines, running workouts and past workouts.
-import { h, icon, solid, button, iconButton, sheet, menu, toast, numField } from './ui.js';
-import { state, exercise, lastSets, fmtSet, parseNum, uid, saveExercise, workoutsDesc, iconOf, fmtClock, clone } from './state.js';
+import { h, icon, solid, button, iconButton, sheet, ask, menu, toast, numField } from './ui.js';
+import { state, exercise, lastSets, lastNote, fmtSet, parseNum, uid, saveExercise, exerciseUsed, workoutsDesc, iconOf, fmtClock, clone } from './state.js';
 import { KINDS, GROUPS, DAY_TYPES } from './exercises.js';
 
-export function exerciseForm(existing, name = '') {
-  const draft = existing ? { ...existing } : { id: uid(), name, group: 'Chest', kind: 'weight', custom: true };
-  const locked = !!existing && [...state.workouts.values(), ...state.routines.values(), state.active]
-    .some((w) => w?.items.some((i) => i.exId === existing.id));
+export function exerciseForm(existing, name = '', kind) {
+  const draft = existing ? { ...existing } : { id: uid(), name, group: 'Chest', kind: kind || 'weight', custom: true };
+  const locked = !!existing && exerciseUsed(existing.id);
   return sheet(existing ? 'Edit exercise' : 'New exercise', (close) => {
     const select = (label, options, key, disabled) => h('label', { class: 'field' }, label,
       h('select', { disabled, onchange: (e) => { draft[key] = e.target.value; } },
@@ -15,7 +14,7 @@ export function exerciseForm(existing, name = '') {
       h('label', { class: 'field' }, 'Name',
         h('input', { type: 'text', value: draft.name, maxlength: 60, autocomplete: 'off', oninput: (e) => { draft.name = e.target.value; } })),
       select('Muscle group', GROUPS.map((g) => [g, g]), 'group'),
-      select('What to log', Object.entries(KINDS).map(([k, v]) => [k, v.label]), 'kind', locked),
+      select('What to log', Object.entries(KINDS).map(([k, v]) => [k, v.label]), 'kind', locked || !!kind),
       locked && h('p', { class: 'muted' }, 'What to log can’t change once the exercise is in use.'),
       button('Save exercise', () => {
         draft.name = draft.name.trim();
@@ -27,22 +26,22 @@ export function exerciseForm(existing, name = '') {
   });
 }
 
-// Resolves with an exercise id, or undefined if closed.
-export function pickExercise() {
+// Resolves with an exercise id, or undefined if closed. `insteadOf` limits it to exercises logged the same way.
+export function pickExercise(insteadOf) {
   let query = '', group = '';
   const recent = [...new Set(workoutsDesc().slice(0, 30).flatMap((w) => w.items.map((i) => i.exId)))];
-  return sheet('Choose an exercise', (close) => {
+  return sheet(insteadOf ? `Alternative to ${insteadOf.name}` : 'Choose an exercise', (close) => {
     const list = h('div', { class: 'rows' });
     const row = (e) => h('button', { type: 'button', class: 'row', onclick: () => close(e.id) },
       h('span', null, e.name, h('small', null, e.group)), icon('plus'));
     const create = async () => {
-      const x = await exerciseForm(null, query.trim());
+      const x = await exerciseForm(null, query.trim(), insteadOf?.kind);
       if (x) { saveExercise(x); close(x.id); }
     };
     const draw = () => {
       const q = query.trim().toLowerCase();
       const all = [...state.exercises.values()]
-        .filter((e) => (!group || e.group === group) && q.split(/\s+/).every((t) => e.name.toLowerCase().includes(t)))
+        .filter((e) => (!insteadOf || (e.kind === insteadOf.kind && e.id !== insteadOf.id)) && (!group || e.group === group) && q.split(/\s+/).every((t) => e.name.toLowerCase().includes(t)))
         .sort((a, b) => a.name.localeCompare(b.name));
       const used = q ? [] : recent.map((id) => all.find((e) => e.id === id)).filter(Boolean).slice(0, 6);
       const rest = all.filter((e) => !used.includes(e));
@@ -62,27 +61,55 @@ export function pickExercise() {
   }, { tall: true });
 }
 
+const NOTE_MAX = 1000;
+const NOTE_HINT = 'e.g. Seat in position 4, elbows close';
+
 export const newItem = (exId, mode) => {
   const done = mode === 'edit';
   const last = lastSets(exId).map((x) => ({ w: x.w, r: x.r, done }));
   const count = exercise(exId).kind === 'cardio' ? 1 : 3;
-  return { key: uid(), exId, rest: null, sets: last.length ? last : Array.from({ length: count }, () => ({ w: null, r: null, done })) };
+  return { key: uid(), exId, rest: null, note: mode === 'live' ? lastNote(exId) : '', sets: last.length ? last : Array.from({ length: count }, () => ({ w: null, r: null, done })) };
 };
 
+// Changes an exercise for its alternative or back. The item keeps its own exId, so everything counts as the original.
+function flipItem(item, flips, alt) {
+  const before = flips[item.key];
+  const on = !before?.on;
+  const blank = item.sets.map((x) => ({ w: null, r: x.r }));
+  const next = before && (!on || before.exId === alt.exId) ? before : {
+    sets: alt.sets || (lastSets(alt.exId).length ? lastSets(alt.exId) : blank),
+    note: alt.note ?? lastNote(alt.exId),
+  };
+  const byAlt = on ? before?.byAlt || [] // which sets were done with the alternative, so they don't change the original's plan
+    : item.sets.flatMap((x, i) => (x.done && (before.byAlt.includes(i) || !before.sets[i]?.done) ? [i] : []));
+  flips[item.key] = { on, exId: on ? alt.exId : before.exId, byAlt, sets: clone(item.sets), note: item.note || '' };
+  const count = Math.max(next.sets.length, item.sets.findLastIndex((x) => x.done) + 1);
+  item.sets = Array.from({ length: count }, (_, i) => {
+    if (item.sets[i]?.done) return item.sets[i];
+    const { w, r } = next.sets[i] ?? next.sets.at(-1);
+    return { w, r, done: false };
+  });
+  item.note = next.note;
+}
+
 // mode: 'plan' (routine), 'live' (workout in progress) or 'edit' (past workout)
+// `alts` holds the alternatives by item key; `flips` the exercises flipped in this workout, with the side that isn't showing.
 // 'live' shows one card at a time, side by side: `at` is the open card, `last` the contents of the closing card.
-export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, at: open = 0, onmove, last: closing }) {
+export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, alts = {}, flips = {}, at: open = 0, onmove, last: closing }) {
   const live = mode === 'live';
   const track = live && h('div', { class: 'track' });
   const pips = live && h('nav', { class: 'cards-nav', 'aria-label': 'Exercises' });
   const root = live ? h('div', { class: 'cards' }, pips, track) : h('div', { class: 'items' });
   const complete = (item) => item.sets.length > 0 && item.sets.every((x) => x.done);
+  const shown = (item) => exercise(flips[item.key]?.on ? flips[item.key].exId : item.exId);
   const restOf = (item) => item.rest ?? state.settings.rest;
 
   function card(item) {
-    const ex = exercise(item.exId);
+    const ex = shown(item);
     const kind = KINDS[ex.kind];
-    const last = mode === 'edit' ? lastSets(item.exId, before, exceptId) : lastSets(item.exId);
+    const alt = alts[item.key];
+    const flipped = !!flips[item.key]?.on;
+    const last = flipped ? (alt?.sets || []).map((x) => (x.w || ex.kind !== 'weight' ? x : null)) : mode === 'edit' ? lastSets(item.exId, before, exceptId) : lastSets(item.exId);
     const changed = () => { onchange(); draw(); };
     const at = () => items.indexOf(item);
     const move = (d) => {
@@ -92,6 +119,27 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
       items.splice(i + d, 0, item);
       changed();
     };
+    const chooseAlt = async () => {
+      const id = await pickExercise(ex);
+      if (!id || id === alt?.exId) return;
+      alts[item.key] = { exId: id, sets: null, note: null };
+      changed();
+    };
+    const altMenu = () => (alt ? menu(`Alternative to ${ex.name}`, [
+      ['Choose another', chooseAlt],
+      ['Remove alternative', () => { delete alts[item.key]; changed(); }, 'bad'],
+    ]) : chooseAlt());
+    const original = exercise(item.exId);
+    const other = flipped ? original : alt && exercise(alt.exId);
+    const flip = async () => {
+      if (!(await ask({
+        title: `Are you sure you want to flip${flipped ? ' back' : ''} to ${other.name}?`,
+        text: `${flipped ? '' : `It will count as ${original.name} in your history and stats. `}Sets you already ticked stay as they are.`,
+        yes: `Flip to ${other.name}`,
+      }))) return;
+      flipItem(item, flips, alt);
+      changed();
+    };
     const options = () => menu(ex.name, [
       at() > 0 && ['Move earlier', () => move(-1)],
       at() < items.length - 1 && ['Move later', () => move(1)],
@@ -99,8 +147,8 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
         [null, 0, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((v) => h('button', {
           type: 'button', class: item.rest === v ? 'row chosen' : 'row', onclick: () => { item.rest = v; close(); changed(); },
         }, v === null ? `Default (${state.settings.rest ? fmtClock(state.settings.rest) : 'off'})` : v ? fmtClock(v) : 'No rest timer'))))],
-      [item.note ? 'Edit note' : 'Add note', () => sheet(`Note for ${ex.name}`, (close) => {
-        const input = h('input', { type: 'text', value: item.note || '', maxlength: 80, placeholder: 'e.g. Position 4', 'aria-label': 'Note', autocomplete: 'off' });
+      !live && [item.note ? 'Edit note' : 'Add note', () => sheet(`Note for ${ex.name}`, (close) => {
+        const input = h('textarea', { rows: 4, value: item.note || '', maxlength: NOTE_MAX, placeholder: NOTE_HINT, 'aria-label': 'Note' });
         return [input, button('Save note', () => { item.note = input.value.trim(); close(); changed(); }, 'primary')];
       })],
       ['Swap for another exercise', async () => {
@@ -140,14 +188,14 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
         if (!x.done) return;
         ondone?.(restOf(item));
         // Leave the green card in view for a moment, then move on.
-        if (complete(item)) setTimeout(() => { if (root.isConnected && open === at() && complete(item)) show(open + 1); }, 600);
+        if (complete(item)) setTimeout(() => { if (root.isConnected && open === at() && complete(item) && !document.activeElement?.closest('.pad')) show(open + 1); }, 600);
       };
       const row = h('div', {
         class: `set${x.done && live ? ' done' : ''}`,
         onclick: live && ((e) => { if (!e.target.closest('input')) tick(); }),
       },
         h('span', { class: 'n' }, i + 1),
-        h('span', { class: 'last' }, last[i] ? fmtSet(ex.kind, last[i]) : '–'),
+        h('span', { class: 'last' }, last[i]?.r ? fmtSet(ex.kind, last[i]) : '–'),
         w, r,
         mode === 'live' && h('button', {
           type: 'button', class: 'check', 'aria-pressed': String(!!x.done), 'aria-label': `Set ${i + 1} done, ${ex.name}`,
@@ -158,9 +206,11 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
     const el = h('section', { class: `item ${mode}${live && complete(item) ? ' complete' : ''}` },
       h('div', { class: 'item-head' },
         h('div', null, h('h2', null, ex.name),
-          h('small', null, mode === 'edit' ? ex.group : `${ex.group}, ${restOf(item) ? `rest ${fmtClock(restOf(item))}` : 'no rest timer'}`)),
+          h('small', null, mode === 'edit' ? ex.group : `${flipped ? `Instead of ${original.name}` : ex.group}, ${restOf(item) ? `rest ${fmtClock(restOf(item))}` : 'no rest timer'}`)),
         iconButton('more', `Options for ${ex.name}`, options)),
-      item.note && h('p', { class: 'item-note' }, item.note),
+      mode === 'plan' && h('div', { class: 'alt' }, button(alt ? `Alternative: ${exercise(alt.exId).name}` : 'Add alternative', altMenu, 'text', 'flip')),
+      live && other && h('div', { class: 'alt' }, button(`Flip${flipped ? ' back' : ''} to ${other.name}`, flip, 'text', 'flip')),
+      !live && item.note && h('p', { class: 'item-note' }, item.note),
       h('div', { class: 'set head', 'aria-hidden': 'true' },
         h('span', null, 'Set'), h('span', null, 'Last time'), h('span', null, kind.w), h('span', null, kind.r), mode === 'live' && h('span')),
       item.sets.map(setRow),
@@ -178,9 +228,26 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
     return el;
   }
 
+  // The notes pad under each card. It grows with the text, so nothing is hidden inside it.
+  function pad(item) {
+    const area = h('textarea', {
+      'aria-label': `Notes for ${shown(item).name}`, rows: 3, value: item.note || '', maxlength: NOTE_MAX, placeholder: NOTE_HINT,
+      oninput: () => { item.note = area.value; grow(area); onchange(); },
+      onchange: () => { item.note = area.value.trim(); onchange(); },
+    });
+    return h('label', { class: 'field pad' }, 'Notes', area);
+  }
+  function grow(area) {
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight + 2}px`; // 2px of border
+  }
+
   // ---------- one card at a time ----------
   const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
-  const place = () => track.scrollTo({ left: open * track.clientWidth, behavior: 'instant' });
+  const place = () => {
+    track.querySelectorAll('.pad textarea').forEach(grow);
+    track.scrollTo({ left: open * track.clientWidth, behavior: 'instant' });
+  };
   function show(i) {
     track.scrollTo({ left: i * track.clientWidth, behavior: smooth() });
     window.scrollTo({ top: 0, behavior: smooth() });
@@ -188,7 +255,7 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
   function drawPips() {
     pips.replaceChildren(...items.map((item, i) => h('button', {
       type: 'button', class: complete(item) ? 'complete' : '', 'aria-current': open === i && 'true',
-      'aria-label': `Go to ${exercise(item.exId).name}${complete(item) ? ', done' : ''}`, onclick: () => show(i),
+      'aria-label': `Go to ${shown(item).name}${complete(item) ? ', done' : ''}`, onclick: () => show(i),
     }, h('span', null, i + 1))),
     h('button', { type: 'button', class: 'end', 'aria-current': open === items.length && 'true', 'aria-label': 'Go to finish', onclick: () => show(items.length) }, h('span', null, 'Finish')));
   }
@@ -219,7 +286,7 @@ export function itemsEditor(items, { mode, onchange, ondone, before, exceptId, a
     if (live) {
       open = Math.min(open, items.length);
       const slide = (content) => h('div', { class: 'slide' }, content);
-      track.replaceChildren(...items.map((i) => slide(card(i))),
+      track.replaceChildren(...items.map((i) => slide([card(i), pad(i)])),
         slide(h('section', { class: 'item live closing' }, h('h2', null, items.length ? 'Finish up' : 'Add your first exercise'), addButton(), closing)));
       drawPips();
       if (root.isConnected) place();

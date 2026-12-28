@@ -1,5 +1,5 @@
 import { h, page, register, go, back, replace, button, iconButton, empty, ask, menu, sheet, toast, icon } from './ui.js';
-import { state, saveRoutine, deleteRoutine, uid, clone, plural, fmtNum, exercise, workoutsDesc, niceDay } from './state.js';
+import { state, saveRoutine, deleteRoutine, altsOf, uid, clone, plural, fmtNum, exercise, workoutsDesc, niceDay } from './state.js';
 import { TEMPLATES, slug } from './exercises.js';
 import { itemsEditor, kcalField, iconPicker, badge } from './editor.js';
 import { startWorkout } from './session.js';
@@ -10,7 +10,7 @@ export function routineInfo(r) {
   return `${plural(r.items.length, 'exercise')}, ${last ? `last done ${niceDay(last.day).replace(/^(Today|Yesterday)$/, (t) => t.toLowerCase())}` : 'not done yet'}`;
 }
 
-const create = (draft) => go('routine-edit', { draft: draft || { id: uid(), name: '', items: [] }, isNew: true });
+const create = (draft, alts = {}) => go('routine-edit', { alts, draft: draft || { id: uid(), name: '', items: [] }, isNew: true });
 export async function newRoutine() {
   const t = await sheet('New routine', (close) => h('div', { class: 'rows' },
     h('button', { type: 'button', class: 'row', onclick: () => close('blank') },
@@ -54,12 +54,12 @@ function planText(item) {
 register('routine', ({ id }) => {
   const r = state.routines.get(id);
   if (!r) return page({ title: 'Routine' }, empty('Routine deleted', 'This routine no longer exists.'));
-  const edit = () => go('routine-edit', { draft: clone(r) });
+  const edit = () => go('routine-edit', { draft: clone(r), alts: clone(altsOf(id)) });
   return page({
     title: r.name,
     action: iconButton('more', 'Routine options', () => menu(r.name, [
       ['Edit', edit],
-      ['Duplicate', () => create({ ...clone(r), id: uid(), name: `${r.name} copy` })],
+      ['Duplicate', () => create({ ...clone(r), id: uid(), name: `${r.name} copy` }, clone(altsOf(id)))],
       ['Delete', async () => {
         if (!(await ask({ title: `Delete ${r.name}?`, text: 'Workouts you already did with it stay in your history.', yes: 'Delete routine', danger: true }))) return;
         deleteRoutine(id);
@@ -67,7 +67,8 @@ register('routine', ({ id }) => {
       }, 'bad'],
     ])),
   },
-  h('div', { class: 'rows' }, r.items.map((i) => h('p', { class: 'row static' }, h('span', null, exercise(i.exId).name, h('small', null, planText(i)), i.note && h('small', null, i.note)))),
+  h('div', { class: 'rows' }, r.items.map((i) => h('p', { class: 'row static' }, h('span', null, exercise(i.exId).name, h('small', null, planText(i)),
+    altsOf(id)[i.key] && h('small', null, `Alternative: ${exercise(altsOf(id)[i.key].exId).name}`), i.note && h('small', { class: 'item-note' }, i.note)))),
     r.kcal && h('p', { class: 'row static' }, h('span', null, 'Cardio', h('small', null, `Goal ${fmtNum(r.kcal)} kcal`)))),
   h('div', { class: 'stack' },
     button('Start this workout', () => startWorkout(r), 'primary', 'play'),
@@ -75,7 +76,7 @@ register('routine', ({ id }) => {
 });
 
 register('routine-edit', (params) => {
-  const { draft, isNew } = params;
+  const { draft, alts, isNew } = params;
   const dirty = () => {
     params.leave = () => ask({ title: 'Discard your changes?', text: 'This routine has changes that aren’t saved.', yes: 'Discard changes', no: 'Keep editing', danger: true });
   };
@@ -89,12 +90,12 @@ register('routine-edit', (params) => {
     draft.name = draft.name.trim();
     if (!draft.name) { toast('Give the routine a name'); return name.focus(); }
     if (!draft.items.length) return toast('Add at least one exercise');
-    saveRoutine(clone(draft));
+    saveRoutine(clone(draft), clone(alts));
     toast('Routine saved');
     if (isNew) replace('routine', { id: draft.id }); else back({ force: true });
   };
   return page({ title: isNew ? 'New routine' : 'Edit routine', action: button('Save', save, 'text') },
-    name, types, itemsEditor(draft.items, { mode: 'plan', onchange: () => { dirty(); types.draw(); } }),
+    name, types, itemsEditor(draft.items, { mode: 'plan', alts, onchange: () => { dirty(); types.draw(); } }),
     kcalField('Cardio goal in calories (optional)', draft, dirty),
     button('Save routine', save, 'primary'));
 });

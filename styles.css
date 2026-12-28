@@ -1,4 +1,4 @@
-/* Ink blue ground, brass for the gym, seal red for Chinese. */
+/* Ink blue ground, brass for the gym, seal red for Chinese. The overview uses green for done and gold for a full day. */
 :root {
   --bg: #122033;
   --raised: #1b2d45;
@@ -11,6 +11,8 @@
   --on-action: #1d1503;
   --bad: #ff8f8f;
   --green: #3fbf7f;
+  --done: #2f9e68; /* overview: something done, and a gold day */
+  --full: #f7c331;
   --green-card: #17503f;
   --round: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
   --sans: -apple-system, system-ui, "Segoe UI", sans-serif;
@@ -98,8 +100,8 @@ button:disabled { cursor: default; opacity: 1; }
 .row.chosen { color: var(--action); font-weight: 650; }
 .row.bad { color: var(--bad); }
 .key { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--muted); flex: none; }
-.key.gold { background: var(--gold); border: 0; }
-.key.red { background: var(--red); border: 0; }
+.key.done { background: var(--done); border: 0; }
+.key.full { background: var(--full); border: 0; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .tiles dt { font-size: 13px; color: var(--muted); }
 .tiles dd { font-size: 19px; font-weight: 650; line-height: 1.25; }
@@ -119,31 +121,60 @@ button:disabled { cursor: default; opacity: 1; }
 .goal-count b { font-size: 34px; line-height: 1; color: var(--text); font-weight: 700; }
 .pips { display: flex; gap: 3px; margin: 5px 0; }
 .pips i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
-.gold .pips .on { background: var(--gold); }
-.red .pips .on { background: var(--red); }
+.pips .on { background: var(--done); }
 .page .calendar { gap: 6px; }
 .calendar h2 { padding: 12px 0 2px; }
-.week.head + h2 { padding-top: 0; }
+.calendar h2:first-child { padding-top: 0; }
+.overview-top { position: sticky; z-index: 4; top: calc(env(safe-area-inset-top) + 62px); display: grid; gap: 14px; margin: 0 -16px -18px; padding: 0 16px 8px; background: var(--bg); }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .week.head > span { font-size: 13px; color: var(--muted); text-align: center; }
 .day { position: relative; display: block; aspect-ratio: 1; border-radius: 9px; background: var(--raised); overflow: hidden; }
 .day i { position: absolute; inset: 0; }
-.day.w i:first-child { background: var(--gold); clip-path: polygon(0 0, calc(100% - 1.5px) 0, 0 calc(100% - 1.5px)); }
-.day.c i:nth-child(2) { background: var(--red); clip-path: polygon(100% 1.5px, 100% 100%, 1.5px 100%); }
+.day.w i:first-child { background: var(--done); clip-path: polygon(0 0, calc(100% - 1.5px) 0, 0 calc(100% - 1.5px)); }
+.day.c i:nth-child(2) { background: var(--done); clip-path: polygon(100% 1.5px, 100% 100%, 1.5px 100%); }
+.day.w-full i:first-child, .day.c-full i:nth-child(2) { background: var(--full); }
+.week-green .day i:first-child, .week-gold .day i:first-child { background: var(--done); clip-path: polygon(0 0, calc(100% - 1.5px) 0, 0 calc(100% - 1.5px)); }
+.week-green .day i:nth-child(2), .week-gold .day i:nth-child(2) { background: var(--done); clip-path: polygon(100% 1.5px, 100% 100%, 1.5px 100%); }
+.week-green .w-full i:first-child, .week-green .c-full i:nth-child(2), .week-gold .day i:nth-child(n) { background: var(--full); }
+/* Gold weeks: a shine sweeps along the row, and now and then the squares hop one after another. */
+.week-gold.moving .day { animation: hop 9s var(--turn) infinite; }
+.week-gold .day::after {
+  content: ""; pointer-events: none; position: absolute; inset: -20% 0; transform: translateX(-130%);
+  background: linear-gradient(105deg, transparent 25%, rgb(255 255 255 / .75) 50%, transparent 75%);
+}
+.week-gold.moving .day::after { animation: shine 4.5s var(--turn) infinite; }
+.week-gold .day:nth-child(1) { --turn: 1s; }
+.week-gold .day:nth-child(2) { --turn: 1.09s; }
+.week-gold .day:nth-child(3) { --turn: 1.18s; }
+.week-gold .day:nth-child(4) { --turn: 1.27s; }
+.week-gold .day:nth-child(5) { --turn: 1.36s; }
+.week-gold .day:nth-child(6) { --turn: 1.45s; }
+.week-gold .day:nth-child(7) { --turn: 1.54s; }
+@keyframes hop {
+  0%, 7%, 100% { transform: none; }
+  2.5% { transform: translateY(-9px); }
+  5% { transform: translateY(2px); }
+}
+@keyframes shine { 0% { transform: translateX(-130%); } 18%, 100% { transform: translateX(130%); } }
+.objective { color: var(--muted); font-size: 14px; }
+.objective b { color: var(--text); }
 .day:disabled { background: none; border: 1px solid var(--raised); }
 .day.today { outline: 2px solid var(--text); outline-offset: 1px; }
 .solid { width: 22px; height: 22px; flex: none; fill: currentColor; }
-.s-crown { color: #ffd84d; }
+.s-wen { font: 700 23px "PingFang SC", "Microsoft YaHei", sans-serif; }
 .day .solid { position: absolute; top: 9%; left: 9%; width: 40%; height: 40%; color: var(--on-action); }
-.day .s-crown { inset: auto 8% 9% auto; color: #ffe680; }
-.legend .s-crown { width: 18px; height: 18px; }
+.day .s-crown, .day .s-wen { inset: auto 8% 9% auto; }
+.legend .s-crown { color: var(--text); width: 18px; height: 18px; }
 .row > .badge, .badge { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: var(--gold); color: var(--on-action); }
+.badge.done { background: var(--done); }
+.badge.full { background: var(--full); }
 .types { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .types button { display: grid; justify-items: center; align-content: center; gap: 5px; height: 62px; border-radius: 12px; background: var(--raised); color: var(--muted); font-size: 11px; font-weight: 550; }
 .types [aria-pressed=true] { background: var(--gold); color: var(--on-action); }
 .legend { display: flex; gap: 16px; justify-content: center; padding: 10px 0 4px; font-size: 14px; color: var(--muted); }
 .legend span { display: flex; align-items: center; gap: 7px; }
 .legend .day { width: 18px; border-radius: 4px; }
+.legend-rule { font-size: 13px; }
 
 /* ---------- chinese ---------- */
 .words label { display: grid; gap: 6px; justify-items: center; color: var(--muted); }
@@ -181,7 +212,9 @@ textarea { resize: vertical; }
 
 .items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
 .page .item { gap: 6px; }
-.item-note { color: var(--action); font-size: 14px; }
+.item-note { color: var(--action); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.alt { margin: -6px 0 0 -10px; }
+.alt .btn { text-align: left; }
 .item-head { display: flex; justify-content: space-between; align-items: center; margin-right: -10px; }
 .set { display: grid; grid-template-columns: 28px minmax(0, 1fr) 72px 60px; gap: 8px; align-items: center; min-height: 48px; }
 .live .set { grid-template-columns: 24px minmax(0, 1fr) 70px 56px 48px; }
@@ -203,7 +236,9 @@ textarea { resize: vertical; }
 .cards-nav .complete[aria-current] span { color: #06251a; }
 .track { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .track::-webkit-scrollbar { display: none; }
-.slide { flex: 0 0 100%; min-width: 0; display: grid; padding: 0 16px; scroll-snap-align: start; scroll-snap-stop: always; }
+.slide { flex: 0 0 100%; min-width: 0; display: grid; padding: 0 16px; scroll-snap-align: start; scroll-snap-stop: always; align-content: start; gap: 12px; }
+.pad { padding: 0 2px; }
+.pad textarea { resize: none; overflow: hidden; }
 .page .item.live { align-content: start; gap: 8px; padding: 14px; border-radius: 20px; background: var(--raised); transition: background .25s; }
 .item.live h2 { font-size: 22px; }
 .item.live input, .item.live textarea { background: var(--bg); }

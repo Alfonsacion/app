@@ -6,6 +6,8 @@ const DEFAULTS = { workoutGoal: 3, chineseGoal: 5, rest: 90, sound: true, awake:
 export const state = {
   exercises: new Map(), routines: new Map(), workouts: new Map(), chinese: new Map(),
   settings: { ...DEFAULTS }, active: null,
+  finished: {}, // workout id → whether every set was ticked (a workout itself only keeps the ticked ones)
+  alternatives: {}, // routine id → item key → { exId, sets, note }: what to do when the exercise itself isn't possible
 };
 
 let onError = () => {};
@@ -57,6 +59,8 @@ export async function load() {
   const kv = Object.fromEntries(all.settings.map((s) => [s.key, s.value]));
   state.settings = { ...DEFAULTS, ...kv.prefs };
   state.active = kv.active ?? null;
+  state.alternatives = kv.alternatives ?? {};
+  state.finished = kv.finished ?? {};
   if (!kv.migrated) await migrate();
 }
 
@@ -92,8 +96,21 @@ async function migrate() {
 // ---------- saving ----------
 const saver = (store) => (item) => { state[store].set(item.id, item); return persist([['put', store, item]]); };
 const remover = (store) => (id) => { state[store].delete(id); return persist([['delete', store, id]]); };
-export const saveRoutine = saver('routines');
-export const deleteRoutine = remover('routines');
+// Alternatives are kept beside the routines, as one entry in settings, so the routines themselves stay as they were.
+export const altsOf = (routineId) => state.alternatives[routineId] || {};
+const routineOps = (r, alts) => {
+  const keep = Object.fromEntries(Object.entries(alts).filter(([key]) => r.items.some((i) => i.key === key)));
+  state.alternatives = { ...state.alternatives, [r.id]: keep };
+  state.routines.set(r.id, r);
+  return [['put', 'routines', r], ['put', 'settings', { key: 'alternatives', value: state.alternatives }]];
+};
+export const saveRoutine = (r, alts = altsOf(r.id)) => persist(routineOps(r, alts));
+export function deleteRoutine(id) {
+  const { [id]: _, ...others } = state.alternatives;
+  state.alternatives = others;
+  state.routines.delete(id);
+  return persist([['delete', 'routines', id], ['put', 'settings', { key: 'alternatives', value: others }]]);
+}
 export const saveWorkout = saver('workouts');
 export const deleteWorkout = remover('workouts');
 export const saveExercise = saver('exercises');
@@ -115,11 +132,12 @@ export function saveChinese(day, patch) {
   return persist([['put', 'chinese', entry]]);
 }
 // Stores the finished workout, updates its routine and clears the running one in a single step, so neither can be lost.
-export function commitActive(workout, routine) {
+export function commitActive(workout, routine, alts, everySet) {
+  state.finished = { ...state.finished, [workout.id]: everySet };
   state.workouts.set(workout.id, workout);
-  if (routine) state.routines.set(routine.id, routine);
   state.active = null;
-  return persist([['put', 'workouts', workout], ['delete', 'settings', 'active'], ...(routine ? [['put', 'routines', routine]] : [])]);
+  return persist([['put', 'workouts', workout], ['delete', 'settings', 'active'],
+    ['put', 'settings', { key: 'finished', value: state.finished }], ...(routine ? routineOps(routine, alts) : [])]);
 }
 export async function eraseAll() {
   await db.clearAll();
@@ -130,6 +148,27 @@ export async function eraseAll() {
 export const exercise = (id) => state.exercises.get(id) || { id, name: 'Deleted exercise', group: '', kind: 'weight' };
 export const workoutsDesc = () => [...state.workouts.values()].sort((a, b) => b.start - a.start);
 export const studied = (day) => { const c = state.chinese.get(day); return !!c && (c.words > 0 || c.task || !!c.block); };
+// Gold days: a workout with every set done and more than 600 kcal, or more than 100 words plus the Super Chinese task.
+const GOLD_KCAL = 600, GOLD_WORDS = 100;
+const matchesRoutine = (w) => {
+  const r = state.routines.get(w.routineId);
+  const sets = (x, exId) => sum(x.items.filter((i) => i.exId === exId), (i) => i.sets.length);
+  return !!r && r.items.every((i) => sets(w, i.exId) >= sets(r, i.exId));
+};
+// Workouts from before this was recorded are compared with their routine; without a routine, what was logged is all there was.
+const everySetDone = (w) => w.items.length > 0 && (state.finished[w.id] ?? (!w.routineId || matchesRoutine(w)));
+export const goldWorkout = (w) => w.kcal > GOLD_KCAL && everySetDone(w);
+export const goldChinese = (day) => { const c = state.chinese.get(day); return !!c && c.words > GOLD_WORDS && c.task; };
+export const goldRule = `Gold: every set done and over ${GOLD_KCAL} kcal, or over ${GOLD_WORDS} words and the Super Chinese task`;
+// Adding the missing sets to a past workout completes it.
+export function saveEditedWorkout(w) {
+  if (state.finished[w.id] === false && matchesRoutine(w)) {
+    state.finished = { ...state.finished, [w.id]: true };
+    persist([['put', 'settings', { key: 'finished', value: state.finished }]]);
+  }
+  return saveWorkout(w);
+}
+
 export const taskText = (c) => [c?.task && 'Super Chinese task', c?.block && 'Block completed'].filter(Boolean).join(', ') || 'Task not done';
 // The icon the user chose ('' means none). Without a choice, the muscle group with most exercises decides.
 const TYPE_OF_GROUP = { Chest: 'chest', Back: 'back', Shoulders: 'shoulders', Legs: 'legs', Core: 'core' };
@@ -143,10 +182,13 @@ export function iconOf(x) {
   }
   return Object.keys(count).reduce((best, k) => (count[k] > (count[best] || 0) ? k : best), '');
 }
+// Monday of the first week with anything logged; the overview starts there.
+export const firstWeek = () => weekStart([dayKey(), ...workoutDays(), ...state.chinese.keys()].reduce((a, b) => (b < a ? b : a)));
 export const workoutDays = () => new Set([...state.workouts.values()].map((w) => w.day));
 
 export const exerciseUsed = (id) =>
-  [...state.workouts.values(), ...state.routines.values(), state.active].some((x) => x?.items.some((i) => i.exId === id));
+  [...state.workouts.values(), ...state.routines.values(), state.active].some((x) => x?.items.some((i) => i.exId === id))
+  || Object.values(state.alternatives).some((alts) => Object.values(alts).some((x) => x.exId === id));
 
 // Past sessions of one exercise, oldest first.
 export function history(exId, exceptId) {
@@ -157,6 +199,9 @@ export function history(exId, exceptId) {
 }
 export const lastSets = (exId, before = Infinity, exceptId) =>
   history(exId, exceptId).filter((h) => h.workout.start < before).at(-1)?.sets ?? [];
+
+// What was written under this exercise the last time it was done.
+export const lastNote = (exId) => workoutsDesc().flatMap((w) => w.items).find((i) => i.exId === exId)?.note || '';
 
 export function fmtSet(kind, s) {
   const k = KINDS[kind];
@@ -218,15 +263,50 @@ export function chineseStreak() {
   while (studied(day)) { n++; day = addDays(day, -1); }
   return n;
 }
+export const weekDays = (start) => Array.from({ length: 7 }, (_, i) => addDays(start, i));
 export function week(start) {
   const wd = workoutDays();
-  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const days = weekDays(start);
   return {
     days,
     workouts: days.filter((d) => wd.has(d)).length,
     chinese: days.filter(studied).length,
     words: sum(days, (d) => state.chinese.get(d)?.words || 0),
   };
+}
+// Weekly objectives. A week that reaches them is coloured in full, days off included.
+const OBJECTIVES = {
+  green: { workouts: 4, words: 500, modules: 1 },
+  gold: { workouts: 4, types: 4, kcal: 2500, words: 700, modules: 3 },
+};
+const objectiveText = (goals) => {
+  const parts = Object.entries(goals).map(([k, n]) => ({
+    workouts: plural(n, 'workout'), types: plural(n, 'workout type'), kcal: `${fmtNum(n)} kcal`, words: plural(n, 'word'), modules: plural(n, 'Chinese block'),
+  }[k]));
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+};
+export const weekRules = [`Green week: ${objectiveText(OBJECTIVES.green)}`, `Gold week: ${objectiveText(OBJECTIVES.gold)}`];
+// level: '', 'green' or 'gold'; next: what is still missing for the following level.
+export function workoutsByDay() {
+  const map = new Map();
+  for (const w of state.workouts.values()) map.set(w.day, [...(map.get(w.day) || []), w]);
+  return map;
+}
+export function weekLevel(start, byDay = workoutsByDay()) {
+  const days = weekDays(start);
+  const words = sum(days, (d) => state.chinese.get(d)?.words || 0);
+  const list = days.flatMap((d) => byDay.get(d) || []);
+  const total = {
+    workouts: list.length, words,
+    types: new Set(list.map(iconOf).filter(Boolean)).size,
+    kcal: sum(list, (w) => w.kcal || 0),
+    modules: days.filter((d) => state.chinese.get(d)?.block).length,
+  };
+  const missing = (goals) => Object.fromEntries(Object.entries(goals).filter(([k, n]) => total[k] < n).map(([k, n]) => [k, n - total[k]]));
+  const green = missing(OBJECTIVES.green), gold = missing(OBJECTIVES.gold);
+  if (!Object.keys(gold).length) return { level: 'gold', next: '' };
+  if (!Object.keys(green).length) return { level: 'green', next: `Left for a gold week: ${objectiveText(gold)}` };
+  return { level: '', next: `Left for a green week: ${objectiveText(green)}` };
 }
 export function goalWeeks() { // weeks in a row that reached the workout goal
   let start = weekStart(dayKey());

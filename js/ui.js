@@ -20,6 +20,7 @@ export function s(tag, attrs, ...kids) {
 }
 
 const ICONS = {
+  flip: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4',
   back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', check: 'M5 13l4.5 4.5L19 7',
   close: 'M6 6l12 12M18 6L6 18', play: 'M8 5.5v13l10.5-6.5z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   chart: 'M4 19h16M6 15l4-5 4 3 5-7', more: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -39,6 +40,9 @@ const SOLID = {
   crown: 'M2.500 7l5 4L12 4l4.500 7 5-4-2 12.500h-15z',
 };
 export const solid = (name) => s('svg', { viewBox: '0 0 24 24', class: `solid s-${name}`, 'aria-hidden': 'true' }, s('path', { d: SOLID[name] }));
+
+// The character from the Chinese tab, drawn as an icon so it scales with the day square.
+export const wen = () => s('svg', { viewBox: '0 0 24 24', class: 'solid s-wen', 'aria-hidden': 'true' }, s('text', { x: 12, y: 20.5, 'text-anchor': 'middle', lang: 'zh' }, '文'));
 
 export const button = (label, onclick, cls = '', ico) =>
   h('button', { type: 'button', class: `btn ${cls}`, onclick }, ico && icon(ico), label);
@@ -62,7 +66,7 @@ function render(scroll) {
   const { name, params } = top();
   current = views[name](params);
   document.getElementById('view').replaceChildren(current);
-  window.scrollTo(0, scroll);
+  window.scrollTo(0, scroll || current.home?.() || 0); // a screen can choose where it opens
   afterRender();
 }
 const remember = () => { if (tab) top().scroll = window.scrollY; };

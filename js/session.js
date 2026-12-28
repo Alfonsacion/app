@@ -1,6 +1,6 @@
 // A workout in progress: starting it, the rest timer, and finishing.
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
-import { state, saveActive, commitActive, saveRoutine, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf } from './state.js';
+import { state, saveActive, commitActive, saveRoutine, altsOf, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf } from './state.js';
 import { itemsEditor, cleanItems, kcalField, badge } from './editor.js';
 import { routinesSorted, routineInfo, newRoutine } from './routines.js';
 
@@ -44,6 +44,7 @@ register('session', () => {
     count.textContent = `${sets.filter((x) => x.done).length} of ${plural(sets.length, 'set')} done`;
   };
   updateCount();
+  a.flips ??= {};
   return page({
     title: a.name,
     action: iconButton('more', 'Workout options', () => menu(a.name, [
@@ -53,7 +54,7 @@ register('session', () => {
   },
   h('p', { class: 'sub session-sub' }, h('b', { class: 'elapsed' }, fmtClock((Date.now() - a.start) / 1000)), count),
   itemsEditor(a.items, {
-    mode: 'live', onchange: () => { saveActive(); updateCount(); }, ondone: startRest,
+    mode: 'live', alts: altsOf(a.routineId), flips: a.flips, onchange: () => { saveActive(); updateCount(); }, ondone: startRest,
     at: a.at || 0, onmove: (i) => { a.at = i; saveActive(); },
     last: [
       kcalField(a.kcalGoal ? `Cardio calories, goal ${fmtNum(a.kcalGoal)}` : 'Cardio calories', a, saveActive),
@@ -69,7 +70,7 @@ const rename = (a) => sheet('Rename workout', (close) => {
 });
 
 async function discard() {
-  if (!(await ask({ title: 'Discard this workout?', text: 'The sets you ticked won’t be saved.', yes: 'Discard workout', no: 'Keep going', danger: true }))) return;
+  if (!(await ask({ title: 'Discard this workout?', text: 'The sets you ticked and the notes you changed won’t be saved.', yes: 'Discard workout', no: 'Keep going', danger: true }))) return;
   state.active = null;
   saveActive();
   back({ force: true });
@@ -91,33 +92,62 @@ async function finish() {
     delete w.restTotal;
     delete w.kcalGoal;
     delete w.at;
+    delete w.flips;
     w.end = Date.now();
     w.items = cleanItems(w.items.map((i) => ({ ...i, sets: i.sets.filter((x) => x.done) })));
     const before = state.routines.get(a.routineId);
-    const routine = remembered(a);
+    const { alternatives, finished } = state;
+    const originals = originalItems(a);
+    const routine = remembered(a, originals);
     const changed = !!routine && JSON.stringify(routine.items.map(planSets)) !== JSON.stringify(before.items.map(planSets));
-    if (!(await commitActive(w, routine))) { // keep it running if saving failed
+    if (!(await commitActive(w, routine, rememberedAlts(a), doneCount === sets.length))) { // keep it running if saving failed
       state.active = a;
       state.workouts.delete(w.id);
+      Object.assign(state, { alternatives, finished });
       if (before) state.routines.set(before.id, before);
       return;
     }
-    replace('finished', { id: w.id, changed, full: routine && !sameExercises(a, routine) ? clone(a.items) : null });
+    replace('finished', { id: w.id, changed, full: routine && !sameExercises(a, routine) ? clone(originals) : null });
   } finally { finishing = false; }
 }
 
 // The routine as it should be next time: this workout's weights, reps and sets, exercise by exercise.
 // Sets that weren't ticked stay in the plan, so a short day doesn't shrink the routine.
 const planSets = (item) => item.sets.map((x) => ({ w: x.w, r: x.r }));
-function remembered(a) {
+function remembered(a, items) {
   const r = state.routines.get(a.routineId);
   if (!r) return null;
   const next = clone(r);
   for (const item of next.items) {
-    const now = a.items.find((i) => i.key === item.key && i.exId === item.exId);
+    const now = items.find((i) => i.key === item.key && i.exId === item.exId);
     if (now) Object.assign(item, { sets: planSets(now), rest: now.rest ?? null, note: now.note || '' });
   }
   return next;
+}
+// The items without their alternatives: a flipped exercise goes back to its own weights, reps and note.
+function originalItems(a) {
+  const plan = state.routines.get(a.routineId)?.items || [];
+  return a.items.map((item) => {
+    const f = a.flips?.[item.key];
+    if (!f) return item;
+    const { sets, note } = f.on ? f : item;
+    const planned = plan.find((i) => i.key === item.key)?.sets || [];
+    return { ...item, note, sets: sets.map((x, i) => (f.byAlt.includes(i) ? planned[i] ?? { w: null, r: x.r } : x)) };
+  });
+}
+// Alternatives remember their own weights, reps and note for the next time they are used.
+function rememberedAlts(a) {
+  const alts = clone(altsOf(a.routineId));
+  for (const item of a.items) {
+    const f = a.flips?.[item.key], alt = alts[item.key];
+    if (!f?.on || alt?.exId !== f.exId) continue;
+    alt.note = item.note || '';
+    const own = (i) => !f.sets[i]?.done; // the others were done with the original before flipping
+    if (item.sets.some((x, i) => x.done && own(i))) {
+      alt.sets = item.sets.map((x, i) => (own(i) ? { w: x.w, r: x.r } : alt.sets?.[i] ?? { w: null, r: x.r }));
+    }
+  }
+  return alts;
 }
 const sameExercises = (a, r) => a.items.map((i) => i.key).join() === r.items.map((i) => i.key).join();
 

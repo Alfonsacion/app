@@ -1,6 +1,6 @@
 import { h, page, register, go, back, button, iconButton, icon, empty, ask, menu, toast, refresh } from './ui.js';
 import { state, workoutsDesc, niceDay, fmtDay, dayKey, fromKey, plural, setCount, minutes, volume, fmtNum, fmtSet, exercise, records,
-  saveWorkout, deleteWorkout, uid, clone } from './state.js';
+  saveWorkout, saveEditedWorkout, deleteWorkout, uid, clone } from './state.js';
 import { itemsEditor, cleanItems, kcalField, iconPicker, badge } from './editor.js';
 
 const info = (w) => [w.items.length && plural(w.items.length, 'exercise'), w.items.length && plural(setCount(w), 'set'), w.kcal && `${fmtNum(w.kcal)} kcal`, minutes(w) && `${minutes(w)} min`].filter(Boolean).join(', ');
@@ -70,7 +70,8 @@ register('workout', ({ id }) => {
     return h('section', { class: 'done-item' },
       h('button', { type: 'button', class: 'link-head', onclick: () => go('exercise', { id: i.exId }) },
         h('h2', null, ex.name), best.has(i.exId) && h('span', { class: 'pr' }, icon('trophy'), 'Record'), icon('next')),
-      h('ol', { class: 'sets' }, i.sets.map((x) => h('li', null, fmtSet(ex.kind, x)))));
+      h('ol', { class: 'sets' }, i.sets.map((x) => h('li', null, fmtSet(ex.kind, x)))),
+      i.note && h('p', { class: 'item-note' }, i.note));
   }));
 });
 
@@ -91,7 +92,7 @@ register('workout-edit', (params) => {
       end = end && end + (to - start);
       start = to.getTime();
     }
-    saveWorkout({ ...draft, name: draft.name.trim() || 'Workout', items, start, end });
+    saveEditedWorkout({ ...draft, name: draft.name.trim() || 'Workout', items, start, end });
     await back({ force: true });
     toast('Workout saved');
   };
