@@ -8,11 +8,11 @@ const WORDS = 100;
 function praise(before, now, oldLevel, level) {
   const block = now.block && !before.block, task = now.task && !before.task;
   const words = now.words >= WORDS && before.words < WORDS;
-  if (level === 'gold' && oldLevel !== 'gold') visit({ mood: 'proud', text: 'That makes it a gold week! I’m so proud of you.' });
-  else if (level === 'green' && !oldLevel) visit({ mood: 'excited', text: 'That makes it a green week!' });
-  else if (block) visit(now.task ? { mood: 'excited', text: 'A whole block completed! Amazing!' } : { mood: 'loving', text: 'A whole block completed! I love it!' });
-  else if (task) visit({ mood: 'proud', text: 'Super Chinese done. I’m proud of you!' });
-  else if (words) visit({ mood: 'loving', text: `${WORDS} words in a day! I love it!` });
+  if (level === 'gold' && oldLevel !== 'gold') visit({ mood: 'proud', text: '¡Ya es una semana de oro! Qué orgullo.' });
+  else if (level === 'green' && !oldLevel) visit({ mood: 'excited', text: '¡Ya es una semana verde!' });
+  else if (block) visit(now.task ? { mood: 'excited', text: '¡Un bloque entero completado! ¡Increíble!' } : { mood: 'loving', text: '¡Un bloque entero completado! ¡Me encanta!' });
+  else if (task) visit({ mood: 'proud', text: 'Super Chinese hecho. ¡Qué orgullo!' });
+  else if (words) visit({ mood: 'loving', text: `¡${WORDS} palabras en un día! ¡Me encanta!` });
 }
 
 function inputs(day, changed) {

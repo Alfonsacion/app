@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import { BUILT_IN, KINDS } from './exercises.js';
 
-const DEFAULTS = { workoutGoal: 3, chineseGoal: 5, awake: true };
+const DEFAULTS = { workoutGoal: 3, chineseGoal: 5, awake: true, dogMoves: true };
 export const state = {
   exercises: new Map(), routines: new Map(), workouts: new Map(), chinese: new Map(),
   settings: { ...DEFAULTS }, active: null,
@@ -253,7 +253,7 @@ export const METRICS = {
 
 // How today's sets compare with an earlier version of them: heaviest weight first, then reps (or time, or distance).
 export function compareSets(kind, sets, before) {
-  const say = (d, unit) => ({ better: d > 0, text: `${unit === 'kg' || unit === 'km' ? `${fmtNum(Math.abs(d))} ${unit}` : plural(Math.abs(d), unit)} ${d > 0 ? 'more' : 'less'} than last time` });
+  const say = (d, unit) => ({ better: d > 0, by: Math.abs(d), unit });
   const d = (f) => Math.round((f(sets) - f(before)) * 100) / 100;
   const top = d((x) => max(x, (y) => y.w || 0)), reps = d((x) => sum(x, (y) => y.r || 0)), far = d((x) => sum(x, (y) => y.w || 0));
   if (kind === 'cardio') return reps ? say(reps, 'minute') : far ? say(far, 'km') : null;

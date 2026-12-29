@@ -1,6 +1,7 @@
 // The dog: five drawings on top of each other, moved by the stylesheet. One mood at a time.
 // Drawn facing right; the stylesheet mirrors it, so it looks into the screen from its corner.
 import { h, s } from './ui.js';
+import { state } from './state.js';
 
 const ART = {
   star: ['M12 1.500l2.900 7.600 7.600 2.900-7.600 2.900L12 22.500l-2.900-7.600L1.500 12l7.600-2.900z'],
@@ -24,11 +25,14 @@ const extra = ([name, left, top, size, ahead]) => h('div', {
 }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: ART[name][0] })));
 
 // Moods: standby, content, happy, excited, sad, sleepy, curious, proud, loving
-export const dog = (mood) => h('div', { class: `dog d-${mood}`, 'aria-hidden': 'true' },
+export const dog = (mood) => h('div', { class: `dog d-${mood}${state.settings.dogMoves ? '' : ' still'}`, 'aria-hidden': 'true' },
   h('div', { class: 'd-body' },
     ['content', 'calm', 'smile', 'sad', 'laugh'].map((f) => h('img', { class: `f-${f}`, src: `dog/${f}.webp`, alt: '' })),
     (ON_IT[mood] || []).map(extra)),
   (AROUND[mood] || []).map(extra));
+
+// The dog speaks Spanish.
+export const cuantos = (n, uno, varios = uno + 's') => `${n} ${n === 1 ? uno : varios}`;
 
 // Comes up in the bottom right corner with one comment. Tapping it sends it away; so does opening another screen.
 let leaving;
@@ -39,6 +43,6 @@ export function leave() {
 export function visit({ mood, text }, { seconds = 7, ontap } = {}) {
   leave();
   document.body.append(h('div', { id: 'visit', role: 'status', onclick: () => { leave(); ontap?.(); } },
-    h('p', { class: 'bubble' }, text), dog(mood)));
+    h('p', { class: 'bubble', lang: 'es' }, text), dog(mood)));
   if (seconds) leaving = setTimeout(leave, seconds * 1000);
 }

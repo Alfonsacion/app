@@ -1,7 +1,7 @@
 import { h, page, register, go, goIn, iconButton, sheet, button, solid, wen } from './ui.js';
 import { state, saveDogSeen, dayKey, fromKey, addDays, weekStart, week, weekDays, workoutsByDay, fmtDay, studied, workoutsDesc, iconOf, taskText, goldWorkout, goldChinese, weekLevel,
   chineseStreak, goalWeeks, firstWeek, plural, setCount } from './state.js';
-import { visit } from './dog.js';
+import { visit, cuantos } from './dog.js';
 import { DAY_TYPES } from './exercises.js';
 
 const WEEKS_AHEAD = 6;
@@ -48,25 +48,25 @@ function dogLine(now, trained) {
   const gone = (fromKey(today).getDay() + 6) % 7; // days of this week before today
   const left = (doneToday) => 7 - gone - (doneToday ? 1 : 0);
   const behind = (done, goal, doneToday) => done < goal && (done < Math.floor((goal * gone) / 7) || goal - done > left(doneToday));
-  const days = plural(left(false), 'day');
+  const days = left(false) === 1 ? 'queda 1 día' : `quedan ${left(false)} días`;
   const [mood, text] = [
-    (hour >= 22 || hour < 6) && ['sleepy', gym || chinese ? 'Good work today. Time to sleep.' : 'It’s late. Tomorrow we go again.'],
-    level === 'gold' && ['proud', 'A gold week! I’m so proud of you.'],
-    level === 'green' && ['excited', 'A green week! Shall we go for gold?'],
-    toGym <= 0 && toStudy <= 0 && ['excited', 'Both goals reached this week!'],
-    gym && chinese && ['loving', 'Gym and Chinese today. I love it!'],
-    chinese && state.chinese.get(today).block && ['loving', 'A whole block done today!'],
-    gym && ['happy', toGym > 0 ? `Good workout! ${toGym} more to reach your goal.` : weeks > 1 ? `Workout goal reached ${weeks} weeks in a row!` : 'Workout goal reached this week!'],
-    chinese && state.chinese.get(today).task && ['proud', 'Super Chinese done today. Proud of you!'],
-    chinese && ['happy', toStudy > 0 ? `Good studying! ${plural(toStudy, 'more day', 'more days')} to reach your goal.` : 'Chinese goal reached this week!'],
-    away > 2 && ['sad', `${away} days without you. I miss our workouts!`],
-    behind(now.workouts, workoutGoal, gym) && ['sad', toGym > left(gym) ? 'We won’t make the workout goal this week. Let’s still train!' : `We’re behind on workouts: ${toGym} to go, ${days} left.`],
-    behind(now.chinese, chineseGoal, chinese) && ['sad', toStudy > left(chinese) ? 'We won’t make the Chinese goal this week. A few words today?' : `We’re behind on Chinese: ${toStudy} to go, ${days} left.`],
-    !now.workouts && !now.chinese && ['curious', 'A new week! What do we do first?'],
-    toGym > 0 && ['standby', `${plural(toGym, 'workout')} to go this week. Ready when you are.`],
-    streak > 1 && ['content', `${streak} days of Chinese in a row.`],
-    toStudy > 0 && ['curious', `${plural(toStudy, 'day')} of Chinese to go. Some words today?`],
-    ['content', 'Workout goal reached. Rest well!'],
+    (hour >= 22 || hour < 6) && ['sleepy', gym || chinese ? 'Buen trabajo hoy. ¡A dormir!' : 'Es tarde. Mañana seguimos.'],
+    level === 'gold' && ['proud', '¡Semana de oro! Qué orgullo.'],
+    level === 'green' && ['excited', '¡Semana verde! ¿Vamos a por el oro?'],
+    toGym <= 0 && toStudy <= 0 && ['excited', '¡Los dos objetivos de la semana cumplidos!'],
+    gym && chinese && ['loving', 'Gimnasio y chino hoy. ¡Me encanta!'],
+    chinese && state.chinese.get(today).block && ['loving', '¡Un bloque entero hecho hoy!'],
+    gym && ['happy', toGym > 0 ? `¡Buen entrenamiento! ${toGym === 1 ? 'Falta 1' : `Faltan ${toGym}`} para tu objetivo.` : weeks > 1 ? `¡${weeks} semanas seguidas cumpliendo en el gimnasio!` : '¡Objetivo de entrenamientos cumplido!'],
+    chinese && state.chinese.get(today).task && ['proud', 'Super Chinese hecho hoy. ¡Qué orgullo!'],
+    chinese && ['happy', toStudy > 0 ? `¡Bien estudiado! ${toStudy === 1 ? 'Falta 1 día' : `Faltan ${toStudy} días`} para tu objetivo.` : '¡Objetivo de chino cumplido!'],
+    away > 2 && ['sad', `Llevo ${away} días sin verte. ¡Te echo de menos!`],
+    behind(now.workouts, workoutGoal, gym) && ['sad', toGym > left(gym) ? 'Esta semana ya no llegamos al objetivo de entrenamientos. ¡Pero vamos a entrenar!' : `Vamos por detrás en el gimnasio: ${cuantos(toGym, 'entrenamiento')} por hacer y ${days}.`],
+    behind(now.chinese, chineseGoal, chinese) && ['sad', toStudy > left(chinese) ? 'Esta semana ya no llegamos al objetivo de chino. ¿Unas palabras hoy?' : `Vamos por detrás en chino: ${cuantos(toStudy, 'día')} por hacer y ${days}.`],
+    !now.workouts && !now.chinese && ['curious', '¡Semana nueva! ¿Por dónde empezamos?'],
+    toGym > 0 && ['standby', `${cuantos(toGym, 'entrenamiento')} por hacer esta semana. ¡Cuando quieras!`],
+    streak > 1 && ['content', `${streak} días seguidos de chino.`],
+    toStudy > 0 && ['curious', `${cuantos(toStudy, 'día')} de chino por hacer. ¿Unas palabras hoy?`],
+    ['content', 'Objetivo cumplido. ¡A descansar!'],
   ].find(Boolean);
   return { mood, text };
 }

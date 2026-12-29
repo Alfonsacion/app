@@ -18,6 +18,8 @@ register('settings', () => {
       stepper('Chinese days', p.chineseGoal, 1, 7, 1, String, (v) => savePrefs({ chineseGoal: v }))),
     h('section', null, h('h2', null, 'During a workout'),
       toggle('Keep the screen on', p.awake, (v) => savePrefs({ awake: v }))),
+    h('section', null, h('h2', null, 'The dog'),
+      toggle('Animate the dog', p.dogMoves, (v) => savePrefs({ dogMoves: v }))),
     h('section', null, h('h2', null, 'Your own exercises'),
       custom.length
         ? h('div', { class: 'rows' }, custom.map((e) => h('button', { type: 'button', class: 'row', onclick: () => menu(e.name, [

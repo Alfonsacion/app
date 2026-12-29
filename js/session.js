@@ -2,7 +2,7 @@
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
 import { state, saveActive, commitActive, saveRoutine, altsOf, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf, compareSets, goldWorkout, week, weekStart } from './state.js';
 import { itemsEditor, turnDial, cleanItems, kcalField, badge } from './editor.js';
-import { visit } from './dog.js';
+import { visit, cuantos } from './dog.js';
 import { routinesSorted, routineInfo, newRoutine } from './routines.js';
 
 // Sets come from the routine; a weight left blank there is filled in from last time.
@@ -65,24 +65,25 @@ register('session', () => {
 });
 
 // The dog drops by when an exercise is finished: always if it went better or worse than last time, now and then if not.
-const CHEERS = [['happy', 'Nice work!'], ['content', 'Smooth. Next one!'], ['loving', 'Love that effort!'], ['happy', 'One more done!']];
+const CHEERS = [['happy', '¡Buen trabajo!'], ['content', 'Muy bien. ¡A por el siguiente!'], ['loving', '¡Me encanta ese esfuerzo!'], ['happy', '¡Uno más hecho!']];
+const UNITS = { kg: ['kg', 'kg'], km: ['km', 'km'], rep: ['repetición', 'repeticiones'], second: ['segundo'], minute: ['minuto'] };
 function cheer(a, item, name) {
-  if (a.items.every((i) => i.sets.length && i.sets.every((x) => x.done))) return visit({ mood: 'excited', text: 'Every set done! Add your calories and finish.' });
+  if (a.items.every((i) => i.sets.length && i.sets.every((x) => x.done))) return visit({ mood: 'excited', text: '¡Todas las series hechas! Apunta las calorías y termina.' });
   // The routine holds last time's numbers, for the exercise itself and for its alternative.
   const planned = state.routines.get(a.routineId)?.items.find((i) => i.key === item.key);
   const before = a.flips[item.key]?.on ? altsOf(a.routineId)[item.key]?.sets : lastSets(item.exId).length ? planned?.sets ?? lastSets(item.exId) : null;
   const change = before && compareSets(exercise(item.exId).kind, item.sets, before);
-  if (change) return visit({ mood: change.better ? 'excited' : 'sad', text: `${name}: ${change.text}${change.better ? '!' : '. We’ll get it back!'}` });
+  if (change) return visit({ mood: change.better ? 'excited' : 'sad', text: `${name}: ${cuantos(change.by, ...UNITS[change.unit]).replace('.', ',')} ${change.better ? 'más que la última vez. ¡Genial!' : 'menos que la última vez. ¡Lo recuperaremos!'}` });
   if (Math.random() < 0.4) {
     const [mood, text] = CHEERS[Math.floor(Math.random() * CHEERS.length)];
     visit({ mood, text });
   }
 }
 function finishedLine(w, prs) {
-  if (prs.length) return { mood: 'proud', text: prs.length > 1 ? `${prs.length} new records! Look at you!` : `New record: ${exercise(prs[0].exId).name}!` };
-  if (goldWorkout(w)) return { mood: 'proud', text: 'A gold workout! Every set and all those calories.' };
+  if (prs.length) return { mood: 'proud', text: prs.length > 1 ? `¡${prs.length} récords nuevos! ¡Qué máquina!` : `¡Nuevo récord! ${exercise(prs[0].exId).name}` };
+  if (goldWorkout(w)) return { mood: 'proud', text: '¡Entrenamiento de oro! Todas las series y muchas calorías.' };
   const n = week(weekStart(w.day)).workouts, goal = state.settings.workoutGoal;
-  return n >= goal ? { mood: 'excited', text: 'That’s your workout goal for the week!' } : { mood: 'happy', text: `Workout done! That’s ${n} of ${goal} this week.` };
+  return n >= goal ? { mood: 'excited', text: '¡Objetivo de entrenamientos de la semana cumplido!' } : { mood: 'happy', text: `¡Entrenamiento hecho! Llevas ${n} de ${goal} esta semana.` };
 }
 
 const rename = (a) => sheet('Rename workout', (close) => {

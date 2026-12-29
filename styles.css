@@ -39,7 +39,7 @@ body {
 }
 body.docked { padding-bottom: calc(var(--tabs) + var(--safe-b) + 68px); }
 /* Keeps the clock and battery readable when content scrolls under them. */
-body::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: env(safe-area-inset-top); background: #3a2216; }
+body::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--bg); }
 
 h1, h2, h3, p, dl, dd, ol { margin: 0; padding: 0; }
 h1, h2, h3, b, dd { font-family: var(--round); }
@@ -402,4 +402,8 @@ textarea { resize: vertical; }
 @keyframes arrive { from { transform: translateY(100%); } }
 @keyframes speak { from { opacity: 0; transform: scale(.6); } }
 
-@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+/* The dog has its own switch in Settings, so it doesn't follow the iPhone's Reduce Motion. */
+.dog.still, .still * { animation: none !important; }
+.still .d-fx { opacity: 1; }
+.still .d-crown { transform: rotate(-7deg); }
+@media (prefers-reduced-motion: reduce) { *:not(.dog, .dog *), *::after { animation: none !important; transition: none !important; } }
