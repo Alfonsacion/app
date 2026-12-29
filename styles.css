@@ -1,19 +1,19 @@
-/* Ink blue ground, brass for the gym, seal red for Chinese. The overview uses green for done and gold for a full day. */
+/* Colors from the beagle icon: outline brown ground, cream text, caramel fur for the gym, collar red for Chinese. The overview uses green for done and gold for a full day. */
 :root {
-  --bg: #122033;
-  --raised: #1b2d45;
-  --line: #2f4460;
-  --text: #edf1f5;
-  --muted: #9fb0c4;
-  --gold: #c08a10;
-  --red: #e0566f;
-  --action: #e6ae35;
-  --on-action: #1d1503;
-  --bad: #ff8f8f;
-  --green: #3fbf7f;
-  --done: #2f9e68; /* overview: something done, and a gold day */
-  --full: #f7c331;
-  --green-card: #17503f;
+  --bg: #24160f;
+  --raised: #382419;
+  --line: #5a3e2c;
+  --text: #faf2dd;
+  --muted: #ccb08f;
+  --gold: #c87a3a;
+  --red: #cf5a50;
+  --action: #e59c54;
+  --on-action: #24130a;
+  --bad: #ee8a7b;
+  --green: #86b35f;
+  --done: #6a9a4c; /* overview: something done, and a gold day */
+  --full: #f5cd55;
+  --green-card: #3b4a26;
   --round: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
   --sans: -apple-system, system-ui, "Segoe UI", sans-serif;
   --tabs: 54px;
@@ -82,7 +82,7 @@ button:disabled { cursor: default; opacity: 1; }
 .btn .icon { width: 20px; height: 20px; }
 .btn.primary { background: var(--action); color: var(--on-action); }
 .btn.quiet { background: var(--raised); }
-.btn.danger { background: #5b2434; color: #ffd9de; }
+.btn.danger { background: #6e2a26; color: #ffe0d8; }
 .btn.dashed { border: 1.5px dashed var(--line); width: 100%; }
 .btn.text { min-height: 44px; padding: 0 10px; color: var(--action); font-weight: 600; }
 .btn.small { min-height: 40px; }
@@ -179,8 +179,8 @@ button:disabled { cursor: default; opacity: 1; }
 .tick { width: 36px; height: 36px; border-radius: 10px; border: 2px solid var(--muted); display: grid; place-items: center; flex: none; }
 .tick .icon { opacity: 0; }
 .tick .solid { color: var(--muted); opacity: .45; }
-.task[aria-pressed=true] .tick .solid { color: #ffe680; opacity: 1; }
-.task[aria-pressed=true] .tick { background: var(--red); border-color: var(--red); color: #22060c; }
+.task[aria-pressed=true] .tick .solid { color: #ffe9a0; opacity: 1; }
+.task[aria-pressed=true] .tick { background: var(--red); border-color: var(--red); color: #24130a; }
 .task[aria-pressed=true] .tick .icon { opacity: 1; stroke-width: 3; }
 .day-nav { display: flex; align-items: center; justify-content: space-between; }
 
@@ -225,9 +225,9 @@ textarea { resize: vertical; }
 .cards-nav span { width: 100%; max-width: 44px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--raised); }
 .cards-nav .end { flex: 0 0 60px; }
 .cards-nav .end span { max-width: none; }
-.cards-nav .complete span { background: var(--green); color: #06251a; }
+.cards-nav .complete span { background: var(--green); color: #16210b; }
 .cards-nav [aria-current] span { outline: 2px solid var(--text); outline-offset: 1px; color: var(--text); }
-.cards-nav .complete[aria-current] span { color: #06251a; }
+.cards-nav .complete[aria-current] span { color: #16210b; }
 .track { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .track::-webkit-scrollbar { display: none; }
 .slide { flex: 0 0 100%; min-width: 0; display: grid; padding: 0 16px; scroll-snap-align: start; scroll-snap-stop: always; align-content: start; gap: 12px; }
@@ -235,7 +235,7 @@ textarea { resize: vertical; }
 .times > div { display: grid; align-content: start; gap: 1px; padding: 10px 6px; border-radius: 12px; background: var(--raised); text-align: center; }
 .times b { font-size: 21px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .times .faster { background: var(--green-card); }
-.times .slower { background: #54401a; }
+.times .slower { background: #6b4019; }
 .times .faster small, .times .slower small { color: var(--text); }
 .pad { padding: 0 2px; }
 .pad textarea { resize: none; overflow: hidden; }
@@ -247,7 +247,7 @@ textarea { resize: vertical; }
 .live .set.head { min-height: 0; }
 .live .set.done { background: var(--green-card); }
 .live .set.done .last, .live .set.done .n { color: var(--text); }
-.set.done .check { background: var(--green); border-color: var(--green); color: #06251a; }
+.set.done .check { background: var(--green); border-color: var(--green); color: #16210b; }
 .item.live.complete { background: var(--green-card); }
 .live.complete small, .live.complete .set.head, .live.complete .item-foot .btn { color: var(--text); }
 .item-foot { display: flex; justify-content: space-between; margin: 0 -10px; }
@@ -266,7 +266,7 @@ textarea { resize: vertical; }
 #dock {
   position: fixed; z-index: 9; inset: auto 8px calc(var(--tabs) + var(--safe-b) + 8px); max-width: 544px; margin: 0 auto;
   display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 10px 0 16px; overflow: hidden;
-  background: #24405f; border-radius: 16px; box-shadow: 0 6px 20px rgb(4 10 20 / .5);
+  background: #5a3a26; border-radius: 16px; box-shadow: 0 6px 20px rgb(12 6 3 / .5);
 }
 .dock-main { flex: 1; min-width: 0; text-align: left; }
 .dock-main small { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -292,7 +292,7 @@ textarea { resize: vertical; }
 }
 .sheet.tall { height: 88dvh; }
 .sheet[open] { animation: rise .2s ease-out; }
-.sheet::backdrop { background: rgb(6 12 22 / .65); }
+.sheet::backdrop { background: rgb(14 7 4 / .65); }
 .sheet .quiet { background: var(--line); }
 .sheet-head { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 8px 6px 18px; background: var(--raised); }
 .sheet-head h2 { font-size: 20px; }
@@ -302,10 +302,10 @@ textarea { resize: vertical; }
 #toast {
   position: fixed; z-index: 20; inset: auto auto calc(var(--tabs) + var(--safe-b) + 14px) 50%; transform: translateX(-50%); margin: 0; border: 0;
   display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100vw - 24px); min-height: 48px; padding: 2px 16px;
-  background: var(--text); color: #15202e; border-radius: 14px; font-size: 15px; font-weight: 550;
+  background: var(--text); color: #311c10; border-radius: 14px; font-size: 15px; font-weight: 550;
 }
 .docked #toast { bottom: calc(var(--tabs) + var(--safe-b) + 78px); }
-#toast .btn { color: #7a4f00; margin-right: -10px; }
+#toast .btn { color: #8f4a17; margin-right: -10px; }
 
 /* ---------- charts ---------- */
 .chart-box { position: relative; padding-top: 10px; }
@@ -320,6 +320,6 @@ textarea { resize: vertical; }
 .chart .lit { filter: brightness(1.3); }
 .chart.gold { --c: var(--gold); }
 .chart.red { --c: var(--red); }
-.tip { position: absolute; top: 0; transform: translateX(-50%); display: flex; gap: 8px; padding: 5px 10px; border-radius: 9px; background: var(--text); color: #15202e; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.tip { position: absolute; top: 0; transform: translateX(-50%); display: flex; gap: 8px; padding: 5px 10px; border-radius: 9px; background: var(--text); color: #311c10; font-size: 13px; white-space: nowrap; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
