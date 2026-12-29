@@ -2,7 +2,7 @@
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
 import { state, saveActive, commitActive, saveRoutine, altsOf, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf, compareSets, goldWorkout, week, weekStart } from './state.js';
 import { itemsEditor, turnDial, cleanItems, kcalField, badge } from './editor.js';
-import { says, visit, leave } from './dog.js';
+import { visit } from './dog.js';
 import { routinesSorted, routineInfo, newRoutine } from './routines.js';
 
 // Sets come from the routine; a weight left blank there is filled in from last time.
@@ -127,7 +127,6 @@ async function finish() {
       if (before) state.routines.set(before.id, before);
       return;
     }
-    leave(); // the next screen has its own dog
     replace('finished', { id: w.id, changed, full: routine && !sameExercises(a, routine) ? clone(originals) : null });
   } finally { finishing = false; }
 }
@@ -221,8 +220,7 @@ register('finished', (params) => {
       params.full = null;
       update.replaceChildren(h('p', null, `${routine.name} updated.`));
     }, 'quiet'));
-  return page({ title: 'Workout saved' },
-    h('div', { class: 'dog-row' }, says(finishedLine(w, prs))),
+  const el = page({ title: 'Workout saved' },
     h('dl', { class: 'tiles' }, [['Time', `${minutes(w)} min`], ['Sets', setCount(w)], ['Volume', `${fmtNum(volume(w), 0)} kg`]]
       .map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
     w.kcal && h('p', null, `${fmtNum(w.kcal)} kcal of cardio`),
@@ -235,6 +233,8 @@ register('finished', (params) => {
     h('div', { class: 'stack' },
       button('Done', async () => { await back({ force: true }); goIn('overview'); }, 'primary'),
       button('See workout', () => go('workout', { id }), 'quiet')));
+  if (!params.greeted) setTimeout(() => { if (el.isConnected) { params.greeted = true; visit(finishedLine(w, prs)); } }, 400);
+  return el;
 });
 
 // ---------- the bar above the tabs, shown on other screens while a workout is running ----------

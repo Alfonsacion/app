@@ -1,10 +1,28 @@
 import { h, page, register, go, refresh, iconButton, amountField, icon, solid } from './ui.js';
-import { state, dayKey, addDays, niceDay, fmtDay, saveChinese, parseNum, plural, fmtNum, chineseStreak, studied, taskText, week, weekStart } from './state.js';
+import { state, dayKey, addDays, niceDay, fmtDay, saveChinese, parseNum, plural, fmtNum, chineseStreak, studied, taskText, week, weekStart, weekLevel } from './state.js';
+import { visit } from './dog.js';
 import { barChart } from './charts.js';
+
+// The dog's reaction when something gets done: the bigger it is, the happier the dog.
+const WORDS = 100;
+function praise(before, now, oldLevel, level) {
+  const block = now.block && !before.block, task = now.task && !before.task;
+  const words = now.words >= WORDS && before.words < WORDS;
+  if (level === 'gold' && oldLevel !== 'gold') visit({ mood: 'proud', text: 'That makes it a gold week! I’m so proud of you.' });
+  else if (level === 'green' && !oldLevel) visit({ mood: 'excited', text: 'That makes it a green week!' });
+  else if (block) visit(now.task ? { mood: 'excited', text: 'A whole block completed! Amazing!' } : { mood: 'loving', text: 'A whole block completed! I love it!' });
+  else if (task) visit({ mood: 'proud', text: 'Super Chinese done. I’m proud of you!' });
+  else if (words) visit({ mood: 'loving', text: `${WORDS} words in a day! I love it!` });
+}
 
 function inputs(day, changed) {
   const entry = () => state.chinese.get(day) || { words: 0, task: false, block: false };
-  const set = (patch) => { saveChinese(day, patch); changed(); };
+  const set = (patch) => {
+    const before = entry(), level = weekLevel(weekStart(day));
+    saveChinese(day, patch);
+    changed();
+    praise(before, entry(), level, weekLevel(weekStart(day)));
+  };
   const check = (key, label, hint, mark) => {
     const el = h('button', { type: 'button', class: `task ${key}`, 'aria-pressed': String(!!entry()[key]), onclick: () => {
       set({ [key]: !entry()[key] });

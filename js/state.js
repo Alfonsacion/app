@@ -7,6 +7,7 @@ export const state = {
   exercises: new Map(), routines: new Map(), workouts: new Map(), chinese: new Map(),
   settings: { ...DEFAULTS }, active: null,
   times: {}, // workout id → exercise id → [[set index, seconds]]
+  dogSeen: '', // the last comment on the overview that was tapped away, with its day
   finished: {}, // workout id → whether every set was ticked (a workout itself only keeps the ticked ones)
   alternatives: {}, // routine id → item key → { exId, sets, note }: what to do when the exercise itself isn't possible
 };
@@ -63,6 +64,7 @@ export async function load() {
   state.alternatives = kv.alternatives ?? {};
   state.finished = kv.finished ?? {};
   state.times = kv.times ?? {};
+  state.dogSeen = kv.dogSeen ?? '';
   if (!kv.migrated) await migrate();
 }
 
@@ -121,6 +123,7 @@ export const savePrefs = (patch) => {
   Object.assign(state.settings, patch);
   return persist([['put', 'settings', { key: 'prefs', value: state.settings }]]);
 };
+export const saveDogSeen = (value) => { state.dogSeen = value; return persist([['put', 'settings', { key: 'dogSeen', value }]]); };
 export const saveActive = () => persist([state.active
   ? ['put', 'settings', { key: 'active', value: state.active }]
   : ['delete', 'settings', 'active']]);

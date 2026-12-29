@@ -1,7 +1,7 @@
 import { h, page, register, go, goIn, iconButton, sheet, button, solid, wen } from './ui.js';
-import { state, dayKey, fromKey, addDays, weekStart, week, weekDays, workoutsByDay, fmtDay, studied, workoutsDesc, iconOf, taskText, goldWorkout, goldChinese, weekLevel,
+import { state, saveDogSeen, dayKey, fromKey, addDays, weekStart, week, weekDays, workoutsByDay, fmtDay, studied, workoutsDesc, iconOf, taskText, goldWorkout, goldChinese, weekLevel,
   chineseStreak, goalWeeks, firstWeek, plural, setCount } from './state.js';
-import { says } from './dog.js';
+import { visit } from './dog.js';
 import { DAY_TYPES } from './exercises.js';
 
 const WEEKS_AHEAD = 6;
@@ -34,8 +34,8 @@ const progress = (name, done, goal, tab) =>
     h('span', { class: 'goal-count' }, h('b', null, done), ` of ${goal} days`),
     h('span', { class: 'pips', 'aria-hidden': 'true' }, Array.from({ length: Math.max(goal, done) }, (_, i) => h('i', { class: i < done ? 'on' : '' }))));
 
-// What the dog has to say about the week, most important first. Tapping it goes through the list.
-function dogLines(now, trained) {
+// What the dog has to say about the day, most important first.
+function dogLine(now, trained) {
   const today = dayKey(), hour = new Date().getHours();
   const { workoutGoal, chineseGoal } = state.settings;
   const level = weekLevel(weekStart(today));
@@ -44,28 +44,31 @@ function dogLines(now, trained) {
   const streak = chineseStreak(), weeks = goalWeeks();
   const last = [...trained.keys(), ...[...state.chinese.keys()].filter(studied)].reduce((a, b) => (b > a ? b : a), '');
   const away = last ? Math.round((fromKey(today) - fromKey(last)) / 86400000) : 0;
-  return [
+  // Behind: fewer days done than there should be by now, or not enough days left to reach the goal.
+  const gone = (fromKey(today).getDay() + 6) % 7; // days of this week before today
+  const left = (doneToday) => 7 - gone - (doneToday ? 1 : 0);
+  const behind = (done, goal, doneToday) => done < goal && (done < Math.floor((goal * gone) / 7) || goal - done > left(doneToday));
+  const days = plural(left(false), 'day');
+  const [mood, text] = [
+    (hour >= 22 || hour < 6) && ['sleepy', gym || chinese ? 'Good work today. Time to sleep.' : 'It’s late. Tomorrow we go again.'],
     level === 'gold' && ['proud', 'A gold week! I’m so proud of you.'],
     level === 'green' && ['excited', 'A green week! Shall we go for gold?'],
     toGym <= 0 && toStudy <= 0 && ['excited', 'Both goals reached this week!'],
     gym && chinese && ['loving', 'Gym and Chinese today. I love it!'],
-    gym && toGym > 0 && ['happy', `Good workout! ${toGym} more to reach your goal.`],
-    chinese && toStudy > 0 && ['happy', `Good studying! ${plural(toStudy, 'more day', 'more days')} to reach your goal.`],
+    chinese && state.chinese.get(today).block && ['loving', 'A whole block done today!'],
+    gym && ['happy', toGym > 0 ? `Good workout! ${toGym} more to reach your goal.` : weeks > 1 ? `Workout goal reached ${weeks} weeks in a row!` : 'Workout goal reached this week!'],
+    chinese && state.chinese.get(today).task && ['proud', 'Super Chinese done today. Proud of you!'],
+    chinese && ['happy', toStudy > 0 ? `Good studying! ${plural(toStudy, 'more day', 'more days')} to reach your goal.` : 'Chinese goal reached this week!'],
     away > 2 && ['sad', `${away} days without you. I miss our workouts!`],
-    !gym && !chinese && (hour >= 23 || hour < 6) && ['sleepy', 'It’s late. Tomorrow we go again.'],
-    toGym <= 0 && ['happy', weeks > 1 ? `Workout goal reached ${weeks} weeks in a row!` : 'Workout goal reached this week!'],
-    toStudy <= 0 && ['happy', 'Chinese goal reached this week!'],
-    streak > 1 && ['content', `${streak} days of Chinese in a row.`],
+    behind(now.workouts, workoutGoal, gym) && ['sad', toGym > left(gym) ? 'We won’t make the workout goal this week. Let’s still train!' : `We’re behind on workouts: ${toGym} to go, ${days} left.`],
+    behind(now.chinese, chineseGoal, chinese) && ['sad', toStudy > left(chinese) ? 'We won’t make the Chinese goal this week. A few words today?' : `We’re behind on Chinese: ${toStudy} to go, ${days} left.`],
     !now.workouts && !now.chinese && ['curious', 'A new week! What do we do first?'],
-    !gym && toGym > 0 && ['standby', `${plural(toGym, 'workout')} to go this week. Ready when you are.`],
-    !chinese && toStudy > 0 && ['curious', `${plural(toStudy, 'day')} of Chinese to go. Some words today?`],
-    ['loving', 'Woof!'],
-  ].filter(Boolean).map(([mood, text]) => ({ mood, text }));
-}
-function dogRow(lines) {
-  let at = 0;
-  const row = h('button', { type: 'button', class: 'dog-row', onclick: () => { at = (at + 1) % lines.length; row.replaceChildren(...says(lines[at])); } }, says(lines[0]));
-  return row;
+    toGym > 0 && ['standby', `${plural(toGym, 'workout')} to go this week. Ready when you are.`],
+    streak > 1 && ['content', `${streak} days of Chinese in a row.`],
+    toStudy > 0 && ['curious', `${plural(toStudy, 'day')} of Chinese to go. Some words today?`],
+    ['content', 'Workout goal reached. Rest well!'],
+  ].find(Boolean);
+  return { mood, text };
 }
 
 register('overview', () => {
@@ -102,7 +105,6 @@ register('overview', () => {
     h('div', { class: 'overview-top' }, h('section', { class: 'goals' },
       progress('Workouts', now.workouts, workoutGoal, 'workouts'),
       progress('Chinese', now.chinese, chineseGoal, 'chinese')),
-    dogRow(dogLines(now, trained)),
     h('div', { class: 'week head', 'aria-hidden': 'true' }, [...'MTWTFSS'].map((d) => h('span', null, d)))),
     h('section', { class: 'calendar' }, rows));
   // Opens with this week and the coming ones in view. If they don't all fit, this week goes first.
@@ -116,5 +118,8 @@ register('overview', () => {
   const watcher = new IntersectionObserver((list) => { for (const x of list) x.target.classList.toggle('moving', x.isIntersecting); });
   el.querySelectorAll('.week-gold').forEach((x) => watcher.observe(x));
   el.cleanup = () => watcher.disconnect();
+  // One comment about the day. It stays until it's tapped, and doesn't come back until there is something new to say.
+  const line = dogLine(now, trained), key = `${today} ${line.text}`;
+  if (state.dogSeen !== key) setTimeout(() => { if (el.isConnected) visit(line, { seconds: 0, ontap: () => saveDogSeen(key) }); }, 500);
   return el;
 });

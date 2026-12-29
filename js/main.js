@@ -1,6 +1,7 @@
 import { h, s, switchTab, setTabs, where, onRender, refresh, toast, empty, button } from './ui.js';
 import { load, onSaveError, dayKey } from './state.js';
 import { drawDock, keepAwake, startClock } from './session.js';
+import { leave } from './dog.js';
 import './overview.js';
 import './chinese.js';
 import './routines.js';
@@ -24,6 +25,7 @@ onRender(() => {
   for (const b of tabs.children) {
     if (b.dataset.tab === where().tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
+  leave();
   drawDock();
   keepAwake();
 });

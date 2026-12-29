@@ -1,4 +1,5 @@
 // The dog: five drawings on top of each other, moved by the stylesheet. One mood at a time.
+// Drawn facing right; the stylesheet mirrors it, so it looks into the screen from its corner.
 import { h, s } from './ui.js';
 
 const ART = {
@@ -29,17 +30,15 @@ export const dog = (mood) => h('div', { class: `dog d-${mood}`, 'aria-hidden': '
     (ON_IT[mood] || []).map(extra)),
   (AROUND[mood] || []).map(extra));
 
-export const says = ({ mood, text }) => [dog(mood), h('p', { class: 'bubble' }, text)];
-
-// Shows up above the tabs for a few seconds. Tapping it sends it away.
+// Comes up in the bottom right corner with one comment. Tapping it sends it away; so does opening another screen.
 let leaving;
 export function leave() {
   clearTimeout(leaving);
   document.getElementById('visit')?.remove();
 }
-export function visit(line) {
+export function visit({ mood, text }, { seconds = 7, ontap } = {}) {
   leave();
-  const el = h('div', { id: 'visit', role: 'status', onclick: () => el.remove() }, says(line));
-  document.body.append(el);
-  leaving = setTimeout(leave, 4500);
+  document.body.append(h('div', { id: 'visit', role: 'status', onclick: () => { leave(); ontap?.(); } },
+    h('p', { class: 'bubble' }, text), dog(mood)));
+  if (seconds) leaving = setTimeout(leave, seconds * 1000);
 }
