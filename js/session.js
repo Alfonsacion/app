@@ -2,7 +2,7 @@
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
 import { state, saveActive, commitActive, saveRoutine, altsOf, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf, compareSets, goldWorkout, week, weekStart } from './state.js';
 import { itemsEditor, turnDial, cleanItems, kcalField, badge } from './editor.js';
-import { visit, cuantos } from './dog.js';
+import { visit, maybe, cuantos } from './dog.js';
 import { routinesSorted, routineInfo, newRoutine } from './routines.js';
 
 // Sets come from the routine; a weight left blank there is filled in from last time.
@@ -22,6 +22,7 @@ export async function startWorkout(routine) {
   };
   saveActive();
   goIn('workouts', 'session');
+  setTimeout(() => { if (where().name === 'session') maybe('start'); }, 600);
 }
 
 register('start', () => {
@@ -54,7 +55,7 @@ register('session', () => {
   },
   h('p', { class: 'sub session-sub' }, h('b', { class: 'elapsed' }, fmtClock((Date.now() - a.start) / 1000)), count),
   itemsEditor(a.items, {
-    mode: 'live', alts: altsOf(a.routineId), flips: a.flips, onchange: () => { saveActive(); updateCount(); }, clock: setClock(a), oncomplete: (item, name) => cheer(a, item, name),
+    mode: 'live', alts: altsOf(a.routineId), flips: a.flips, onchange: () => { saveActive(); updateCount(); }, clock: setClock(a), oncomplete: (item, name) => cheer(a, item, name), onflip: () => maybe('flip'),
     at: a.at || 0, onmove: (i) => { a.at = i; saveActive(); },
     last: [
       kcalField(a.kcalGoal ? `Cardio calories, goal ${fmtNum(a.kcalGoal)}` : 'Cardio calories', a, saveActive),
@@ -65,7 +66,6 @@ register('session', () => {
 });
 
 // The dog drops by when an exercise is finished: always if it went better or worse than last time, now and then if not.
-const CHEERS = [['happy', '¡Buen trabajo!'], ['content', 'Muy bien. ¡A por el siguiente!'], ['loving', '¡Me encanta ese esfuerzo!'], ['happy', '¡Uno más hecho!']];
 const UNITS = { kg: ['kg', 'kg'], km: ['km', 'km'], rep: ['repetición', 'repeticiones'], second: ['segundo'], minute: ['minuto'] };
 function cheer(a, item, name) {
   if (a.items.every((i) => i.sets.length && i.sets.every((x) => x.done))) return visit({ mood: 'excited', text: '¡Todas las series hechas! Apunta las calorías y termina.' });
@@ -74,10 +74,9 @@ function cheer(a, item, name) {
   const before = a.flips[item.key]?.on ? altsOf(a.routineId)[item.key]?.sets : lastSets(item.exId).length ? planned?.sets ?? lastSets(item.exId) : null;
   const change = before && compareSets(exercise(item.exId).kind, item.sets, before);
   if (change) return visit({ mood: change.better ? 'excited' : 'sad', text: `${name}: ${cuantos(change.by, ...UNITS[change.unit]).replace('.', ',')} ${change.better ? 'más que la última vez. ¡Genial!' : 'menos que la última vez. ¡Lo recuperaremos!'}` });
-  if (Math.random() < 0.4) {
-    const [mood, text] = CHEERS[Math.floor(Math.random() * CHEERS.length)];
-    visit({ mood, text });
-  }
+  const done = a.items.filter((i) => i.sets.length && i.sets.every((x) => x.done)).length;
+  if (a.items.length > 3 && done === Math.ceil(a.items.length / 2) && maybe('halfway')) return;
+  maybe('exercise');
 }
 function finishedLine(w, prs) {
   if (prs.length) return { mood: 'proud', text: prs.length > 1 ? `¡${prs.length} récords nuevos! ¡Qué máquina!` : `¡Nuevo récord! ${exercise(prs[0].exId).name}` };

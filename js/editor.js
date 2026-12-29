@@ -105,7 +105,7 @@ export function turnDial(el, sec) {
 // mode: 'plan' (routine), 'live' (workout in progress) or 'edit' (past workout)
 // `alts` holds the alternatives by item key; `flips` the exercises flipped in this workout, with the side that isn't showing.
 // 'live' shows one card at a time, side by side: `at` is the open card, `last` the contents of the closing card.
-export function itemsEditor(items, { mode, onchange, clock, oncomplete, before, exceptId, alts = {}, flips = {}, at: open = 0, onmove, last: closing }) {
+export function itemsEditor(items, { mode, onchange, clock, oncomplete, onflip, before, exceptId, alts = {}, flips = {}, at: open = 0, onmove, last: closing }) {
   const live = mode === 'live';
   const track = live && h('div', { class: 'track' });
   const pips = live && h('nav', { class: 'cards-nav', 'aria-label': 'Exercises' });
@@ -147,6 +147,7 @@ export function itemsEditor(items, { mode, onchange, clock, oncomplete, before, 
         yes: `Flip to ${other.name}`,
       }))) return;
       flipItem(item, flips, alt);
+      if (flips[item.key].on) onflip?.();
       changed();
     };
     const options = () => menu(ex.name, [

@@ -1,6 +1,6 @@
 import { h, page, register, go, refresh, iconButton, amountField, icon, solid } from './ui.js';
 import { state, dayKey, addDays, niceDay, fmtDay, saveChinese, parseNum, plural, fmtNum, chineseStreak, studied, taskText, week, weekStart, weekLevel } from './state.js';
-import { visit } from './dog.js';
+import { visit, maybe } from './dog.js';
 import { barChart } from './charts.js';
 
 // The dog's reaction when something gets done: the bigger it is, the happier the dog.
@@ -13,6 +13,7 @@ function praise(before, now, oldLevel, level) {
   else if (block) visit(now.task ? { mood: 'excited', text: '¡Un bloque entero completado! ¡Increíble!' } : { mood: 'loving', text: '¡Un bloque entero completado! ¡Me encanta!' });
   else if (task) visit({ mood: 'proud', text: 'Super Chinese hecho. ¡Qué orgullo!' });
   else if (words) visit({ mood: 'loving', text: `¡${WORDS} palabras en un día! ¡Me encanta!` });
+  else if (now.words >= WORDS / 2 && before.words < WORDS / 2) maybe('words');
 }
 
 function inputs(day, changed) {

@@ -46,3 +46,20 @@ export function visit({ mood, text }, { seconds = 7, ontap } = {}) {
     h('p', { class: 'bubble', lang: 'es' }, text), dog(mood)));
   if (seconds) leaving = setTimeout(leave, seconds * 1000);
 }
+
+// Things the dog only comments on now and then: [chance in %, mood, text]. One draw decides between the lines of an event.
+const CHANCES = {
+  exercise: [[15, 'happy', '¡Buen trabajo!'], [15, 'happy', '¡Uno más hecho!'], [10, 'content', 'Muy bien. ¡A por el siguiente!'], [10, 'loving', '¡Me encanta ese esfuerzo!']],
+  start: [[50, 'excited', '¡Vamos! Hoy lo damos todo.']],
+  halfway: [[40, 'content', '¡Ya vas por la mitad!']],
+  flip: [[40, 'curious', '¿Cambio de planes? ¡A ver qué tal!']],
+  words: [[30, 'happy', '¡50 palabras ya! Sigue así.']],
+};
+export function maybe(event) {
+  let draw = Math.random() * 100;
+  for (const [chance, mood, text] of CHANCES[event]) {
+    if (draw < chance) { visit({ mood, text }); return true; }
+    draw -= chance;
+  }
+  return false;
+}

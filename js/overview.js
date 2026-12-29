@@ -59,7 +59,7 @@ function dogLine(now, trained) {
     gym && ['happy', toGym > 0 ? `¡Buen entrenamiento! ${toGym === 1 ? 'Falta 1' : `Faltan ${toGym}`} para tu objetivo.` : weeks > 1 ? `¡${weeks} semanas seguidas cumpliendo en el gimnasio!` : '¡Objetivo de entrenamientos cumplido!'],
     chinese && state.chinese.get(today).task && ['proud', 'Super Chinese hecho hoy. ¡Qué orgullo!'],
     chinese && ['happy', toStudy > 0 ? `¡Bien estudiado! ${toStudy === 1 ? 'Falta 1 día' : `Faltan ${toStudy} días`} para tu objetivo.` : '¡Objetivo de chino cumplido!'],
-    away > 2 && ['sad', `Llevo ${away} días sin verte. ¡Te echo de menos!`],
+    away > 1 && ['sad', `Llevo ${away} días sin verte. ¡Te echo de menos!`],
     behind(now.workouts, workoutGoal, gym) && ['sad', toGym > left(gym) ? 'Esta semana ya no llegamos al objetivo de entrenamientos. ¡Pero vamos a entrenar!' : `Vamos por detrás en el gimnasio: ${cuantos(toGym, 'entrenamiento')} por hacer y ${days}.`],
     behind(now.chinese, chineseGoal, chinese) && ['sad', toStudy > left(chinese) ? 'Esta semana ya no llegamos al objetivo de chino. ¿Unas palabras hoy?' : `Vamos por detrás en chino: ${cuantos(toStudy, 'día')} por hacer y ${days}.`],
     !now.workouts && !now.chinese && ['curious', '¡Semana nueva! ¿Por dónde empezamos?'],
