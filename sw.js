@@ -1,5 +1,5 @@
 // Bump this version whenever you change any file, so phones pick up the update.
-const CACHE = 'gym-v9';
+const CACHE = 'gym-v10';
 const FILES = [
   './',
   './index.html',
@@ -19,6 +19,12 @@ const FILES = [
   './js/session.js',
   './js/stats.js',
   './js/settings.js',
+  './js/dog.js',
+  './dog/calm.webp',
+  './dog/content.webp',
+  './dog/laugh.webp',
+  './dog/sad.webp',
+  './dog/smile.webp',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

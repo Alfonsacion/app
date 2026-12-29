@@ -1,5 +1,5 @@
 // The exercise-and-sets editor shared by routines, running workouts and past workouts.
-import { h, icon, solid, button, iconButton, sheet, ask, menu, toast, numField, amountField } from './ui.js';
+import { h, s, icon, solid, button, iconButton, sheet, ask, menu, toast, numField, amountField } from './ui.js';
 import { state, exercise, lastSets, lastNote, averageTimes, fmtSet, parseNum, uid, saveExercise, exerciseUsed, workoutsDesc, iconOf, fmtClock, clone } from './state.js';
 import { KINDS, GROUPS, DAY_TYPES } from './exercises.js';
 
@@ -92,10 +92,20 @@ function flipItem(item, flips, alt) {
   item.note = next.note;
 }
 
+// Moves a set clock to this many seconds. Called for every clock on screen while a workout is running.
+export function turnDial(el, sec) {
+  const avg = Number(el.dataset.average) || null;
+  el.querySelector('b').textContent = fmtClock(sec);
+  el.querySelector('.dial-note').textContent = avg ? `average ${fmtClock(avg)}` : '';
+  el.querySelector('.dial-fill').style.strokeDashoffset = 1 - (avg ? Math.min(1, sec / avg) : (sec % 60) / 60);
+  el.classList.toggle('within', !!avg && sec <= avg);
+  el.classList.toggle('over', !!avg && sec > avg);
+}
+
 // mode: 'plan' (routine), 'live' (workout in progress) or 'edit' (past workout)
 // `alts` holds the alternatives by item key; `flips` the exercises flipped in this workout, with the side that isn't showing.
 // 'live' shows one card at a time, side by side: `at` is the open card, `last` the contents of the closing card.
-export function itemsEditor(items, { mode, onchange, clock, before, exceptId, alts = {}, flips = {}, at: open = 0, onmove, last: closing }) {
+export function itemsEditor(items, { mode, onchange, clock, oncomplete, before, exceptId, alts = {}, flips = {}, at: open = 0, onmove, last: closing }) {
   const live = mode === 'live';
   const track = live && h('div', { class: 'track' });
   const pips = live && h('nav', { class: 'cards-nav', 'aria-label': 'Exercises' });
@@ -182,9 +192,16 @@ export function itemsEditor(items, { mode, onchange, clock, before, exceptId, al
         clock[x.done ? 'check' : 'uncheck'](item, i);
         onchange();
         el.parentElement.querySelector('.times').replaceWith(times(item));
+        drawDials();
         if (!x.done) return;
         // Leave the green card and the time of the last set in view for a moment, then move on.
-        if (complete(item)) setTimeout(() => { if (root.isConnected && open === at() && complete(item) && !document.activeElement?.closest('.pad')) show(open + 1); }, 1500);
+        if (complete(item)) {
+          setTimeout(() => {
+            if (!root.isConnected || !complete(item)) return;
+            if (open === at() && !document.activeElement?.closest('.pad')) show(open + 1);
+            oncomplete(item, ex.name);
+          }, 1500);
+        }
       };
       const row = h('div', {
         class: `set${x.done && live ? ' done' : ''}`,
@@ -240,6 +257,19 @@ export function itemsEditor(items, { mode, onchange, clock, before, exceptId, al
         diff != null && h('small', null, `average ${fmtClock(avg)}`));
     }));
   }
+
+  // The set being done now, running since the previous check. The ring fills up to the usual time of that set, or once a minute without one.
+  function dial(item) {
+    const i = item.sets.findIndex((x) => !x.done);
+    const avg = i < 0 ? null : averageTimes(item.exId)[i];
+    const ring = (cls) => s('circle', { class: cls, cx: 50, cy: 50, r: 44, pathLength: 1 });
+    const el = h('div', { class: 'dial', role: 'timer', 'data-average': avg, hidden: items.every(complete) },
+      s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, ring('dial-track'), ring('dial-fill')),
+      h('div', null, h('small', null, i < 0 ? 'Next set' : `Set ${i + 1}`), h('b'), h('small', { class: 'dial-note' })));
+    turnDial(el, clock.running());
+    return el;
+  }
+  const drawDials = () => track.querySelectorAll('.dial').forEach((el, i) => el.replaceWith(dial(items[i])));
 
   // The notes pad under each card. It grows with the text, so nothing is hidden inside it.
   function pad(item) {
@@ -299,7 +329,7 @@ export function itemsEditor(items, { mode, onchange, clock, before, exceptId, al
     if (live) {
       open = Math.min(open, items.length);
       const slide = (content) => h('div', { class: 'slide' }, content);
-      track.replaceChildren(...items.map((i) => slide([card(i), pad(i), times(i)])),
+      track.replaceChildren(...items.map((i) => slide([card(i), pad(i), times(i), dial(i)])),
         slide(h('section', { class: 'item live closing' }, h('h2', null, items.length ? 'Finish up' : 'Add your first exercise'), addButton(), closing)));
       drawPips();
       if (root.isConnected) place();

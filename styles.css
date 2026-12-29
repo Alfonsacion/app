@@ -237,6 +237,15 @@ textarea { resize: vertical; }
 .times .faster { background: var(--green-card); }
 .times .slower { background: #6b4019; }
 .times .faster small, .times .slower small { color: var(--text); }
+/* The clock of the set being done: green up to its usual time, caramel after it, cream when there is no usual time yet. */
+.dial { position: relative; width: 168px; aspect-ratio: 1; margin: 8px auto 0; display: grid; place-items: center; text-align: center; }
+.dial svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.dial circle { fill: none; stroke: var(--line); stroke-width: 7; }
+.dial .dial-fill { stroke: var(--text); stroke-dasharray: 1; transition: stroke-dashoffset .5s linear; }
+.dial.within .dial-fill { stroke: var(--green); }
+.dial.over .dial-fill { stroke: var(--action); }
+.dial b { display: block; font-size: 34px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.dial-note { min-height: 1.35em; }
 .pad { padding: 0 2px; }
 .pad textarea { resize: none; overflow: hidden; }
 .page .item.live { align-content: start; gap: 8px; padding: 14px; border-radius: 20px; background: var(--raised); transition: background .25s; }
@@ -321,5 +330,73 @@ textarea { resize: vertical; }
 .chart.gold { --c: var(--gold); }
 .chart.red { --c: var(--red); }
 .tip { position: absolute; top: 0; transform: translateX(-50%); display: flex; gap: 8px; padding: 5px 10px; border-radius: 9px; background: var(--text); color: #311c10; font-size: 13px; white-space: nowrap; pointer-events: none; }
+
+/* ---------- the dog ---------- */
+.dog { position: relative; flex: none; width: 72px; aspect-ratio: 1; overflow: hidden; border-radius: 22%; background: #c79b6a; container-type: inline-size; }
+.d-body { position: absolute; inset: 6% -3% -12%; transform-origin: 50% 100%; }
+.d-body img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.d-fx { position: absolute; opacity: 0; }
+.d-fx svg { display: block; width: 100%; overflow: visible; fill: #fff6d6; stroke: #2a1a12; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.d-z svg, .d-ask svg { fill: none; stroke: #fff6d6; stroke-width: 3.6; }
+.d-heart svg { fill: var(--red); }
+.d-tear svg { fill: #bfe3f5; }
+.d-crown svg { fill: var(--full); }
+.d-standby .d-body { animation: breathe 3.4s ease-in-out infinite, glance 11s ease-in-out infinite; }
+.d-standby .f-calm, .d-curious .f-calm, .d-content .f-content, .d-sleepy .f-content, .d-happy .f-smile, .d-excited .f-smile, .d-proud .f-smile, .d-sad .f-sad, .d-loving .f-laugh { opacity: 1; }
+.d-standby .f-calm, .d-curious .f-calm { animation: blink-off 4.3s step-end infinite; }
+.d-standby .f-content, .d-curious .f-content { animation: blink 4.3s step-end infinite; }
+.d-content .d-body { animation: sway 4.6s ease-in-out infinite; }
+.d-happy .d-body { animation: pant .42s ease-in-out infinite, wiggle 1.7s ease-in-out infinite; }
+.d-happy .f-laugh { animation: laugh 3.4s step-end infinite; }
+.d-excited .d-body { animation: jump .62s cubic-bezier(.3, 0, .5, 1) infinite; }
+.d-excited .f-laugh { animation: every-other 2.48s step-end infinite; }
+.d-star { animation: spark 1.24s ease-out infinite; }
+.d-sad .d-body { animation: sigh 5s ease-in-out infinite; }
+.d-tear { animation: tear 2.5s ease-in infinite; }
+.d-sleepy .d-body { animation: nod 6s ease-in-out infinite; }
+.d-sleepy .f-calm { animation: wake 6s step-end infinite; }
+.d-z { animation: zzz 3s ease-in-out infinite; }
+.d-curious .d-body { animation: tilt 5s cubic-bezier(.5, 0, .2, 1) infinite; }
+.d-ask { animation: pop 2.5s ease-out infinite; }
+.d-proud .d-body { animation: land 4s ease-in-out infinite; }
+.d-proud .f-laugh { animation: after-crown 4s step-end infinite; }
+.d-crown { animation: crown 4s ease-in infinite; }
+.d-loving .d-body { animation: sway 2.4s ease-in-out infinite; }
+.d-heart { animation: float 2.6s ease-out infinite; }
+@keyframes blink-off { 0%, 100% { opacity: 1; } 94% { opacity: 0; } 98% { opacity: 1; } }
+@keyframes breathe { 50% { scale: 1.008 1.022; } }
+@keyframes glance { 0%, 58%, 82%, 100% { rotate: 0deg; } 63%, 77% { rotate: 4deg; } }
+@keyframes blink { 0%, 100% { opacity: 0; } 94% { opacity: 1; } 98% { opacity: 0; } }
+@keyframes sway { 0%, 100% { rotate: -2.2deg; } 50% { rotate: 2.2deg; scale: 1.01 1.015; } }
+@keyframes pant { 50% { translate: 0 -1.2%; scale: 1.004 1.012; } }
+@keyframes wiggle { 0%, 100% { rotate: -2.5deg; } 50% { rotate: 2.5deg; } }
+@keyframes laugh { 0% { opacity: 0; } 55% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes jump {
+  0%, 100% { scale: 1.07 .92; translate: 0 0; }
+  22% { scale: .96 1.06; }
+  50% { scale: .99 1.03; translate: 0 -5.5%; rotate: 1.5deg; }
+  80% { scale: 1 1; translate: 0 0; }
+}
+@keyframes every-other { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes spark { 0% { opacity: 0; transform: scale(.2) rotate(0); } 30% { opacity: 1; transform: scale(1) rotate(25deg); } 75%, 100% { opacity: 0; transform: scale(.4) rotate(60deg); } }
+@keyframes sigh { 0%, 100% { translate: 0 2%; rotate: -1deg; } 35% { translate: 0 .5%; scale: 1.01 1.025; } 55% { translate: 0 4.5%; scale: 1.01 .975; rotate: -2.5deg; } }
+@keyframes tear { 0% { opacity: 0; transform: translateY(0) scale(.4); } 18%, 70% { opacity: 1; } 18% { transform: translateY(0) scale(1); } 90%, 100% { opacity: 0; transform: translateY(26cqw) scale(1); } }
+@keyframes nod { 0% { translate: 0 0; rotate: 0deg; } 72% { translate: 0 7%; rotate: 7deg; } 76% { translate: 0 -1.5%; rotate: -1deg; } 82%, 100% { translate: 0 0; rotate: 0deg; } }
+@keyframes wake { 0% { opacity: 0; } 74% { opacity: 1; } 91%, 100% { opacity: 0; } }
+@keyframes zzz { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 30%, 60% { opacity: 1; } 100% { opacity: 0; transform: translate(9cqw, -20cqw) scale(1.15) rotate(12deg); } }
+@keyframes tilt { 0%, 8%, 100% { rotate: 0deg; } 18%, 46% { rotate: 9deg; } 58%, 90% { rotate: -8deg; } }
+@keyframes pop { 0%, 20% { opacity: 0; transform: scale(.2); } 32% { opacity: 1; transform: scale(1.25); } 40%, 75% { opacity: 1; transform: scale(1); } 90%, 100% { opacity: 0; transform: scale(.8); } }
+@keyframes crown { 0% { opacity: 0; transform: translateY(-34cqw) rotate(-24deg); } 6% { opacity: 1; } 18% { transform: translateY(1.5cqw) rotate(-7deg); } 22% { transform: translateY(-1.5cqw) rotate(-7deg); } 26%, 90% { opacity: 1; transform: translateY(0) rotate(-7deg); } 98%, 100% { opacity: 0; transform: translateY(0) rotate(-7deg); } }
+@keyframes land { 0%, 16%, 100% { scale: 1 1; rotate: 0deg; } 19% { scale: 1.04 .95; } 25% { scale: .99 1.03; } 32% { scale: 1 1; rotate: 0deg; } 50% { rotate: 2.5deg; } 68% { rotate: -2.5deg; } 86% { rotate: 0deg; } }
+@keyframes after-crown { 0% { opacity: 0; } 20% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes float { 0% { opacity: 0; transform: translateY(0) scale(.3); } 25% { opacity: 1; transform: translateY(-7cqw) scale(1); } 60% { opacity: 1; } 100% { opacity: 0; transform: translateY(-30cqw) rotate(18deg) scale(1.1); } }
+.dog-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; }
+.bubble { position: relative; padding: 9px 13px; border-radius: 14px; background: var(--raised); font-size: 14px; line-height: 1.35; }
+.bubble::before { content: ""; position: absolute; left: -5px; top: calc(50% - 6px); width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+#visit { position: fixed; z-index: 8; left: 12px; right: 12px; bottom: calc(var(--tabs) + var(--safe-b) + 10px); max-width: 536px; margin: 0 auto; display: flex; align-items: center; gap: 14px; pointer-events: none; animation: arrive .35s cubic-bezier(.2, .9, .3, 1.2); }
+#visit > * { pointer-events: auto; box-shadow: 0 6px 20px rgb(12 6 3 / .5); }
+#visit .bubble { background: #5a3a26; }
+.docked #visit { bottom: calc(var(--tabs) + var(--safe-b) + 78px); }
+@keyframes arrive { from { transform: translateY(60px); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }

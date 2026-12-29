@@ -1,7 +1,8 @@
 // A workout in progress: starting it, timing the sets, and finishing.
 import { h, page, register, goIn, go, back, replace, button, iconButton, icon, empty, ask, menu, sheet, toast, where, refresh } from './ui.js';
-import { state, saveActive, commitActive, saveRoutine, altsOf, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf } from './state.js';
-import { itemsEditor, cleanItems, kcalField, badge } from './editor.js';
+import { state, saveActive, commitActive, saveRoutine, altsOf, uid, clone, dayKey, fmtClock, fmtNum, plural, exercise, records, lastSets, volume, setCount, minutes, iconOf, compareSets, goldWorkout, week, weekStart } from './state.js';
+import { itemsEditor, turnDial, cleanItems, kcalField, badge } from './editor.js';
+import { says, visit, leave } from './dog.js';
 import { routinesSorted, routineInfo, newRoutine } from './routines.js';
 
 // Sets come from the routine; a weight left blank there is filled in from last time.
@@ -53,7 +54,7 @@ register('session', () => {
   },
   h('p', { class: 'sub session-sub' }, h('b', { class: 'elapsed' }, fmtClock((Date.now() - a.start) / 1000)), count),
   itemsEditor(a.items, {
-    mode: 'live', alts: altsOf(a.routineId), flips: a.flips, onchange: () => { saveActive(); updateCount(); }, clock: setClock(a),
+    mode: 'live', alts: altsOf(a.routineId), flips: a.flips, onchange: () => { saveActive(); updateCount(); }, clock: setClock(a), oncomplete: (item, name) => cheer(a, item, name),
     at: a.at || 0, onmove: (i) => { a.at = i; saveActive(); },
     last: [
       kcalField(a.kcalGoal ? `Cardio calories, goal ${fmtNum(a.kcalGoal)}` : 'Cardio calories', a, saveActive),
@@ -62,6 +63,27 @@ register('session', () => {
       button('Finish workout', finish, 'primary')],
   }));
 });
+
+// The dog drops by when an exercise is finished: always if it went better or worse than last time, now and then if not.
+const CHEERS = [['happy', 'Nice work!'], ['content', 'Smooth. Next one!'], ['loving', 'Love that effort!'], ['happy', 'One more done!']];
+function cheer(a, item, name) {
+  if (a.items.every((i) => i.sets.length && i.sets.every((x) => x.done))) return visit({ mood: 'excited', text: 'Every set done! Add your calories and finish.' });
+  // The routine holds last time's numbers, for the exercise itself and for its alternative.
+  const planned = state.routines.get(a.routineId)?.items.find((i) => i.key === item.key);
+  const before = a.flips[item.key]?.on ? altsOf(a.routineId)[item.key]?.sets : lastSets(item.exId).length ? planned?.sets ?? lastSets(item.exId) : null;
+  const change = before && compareSets(exercise(item.exId).kind, item.sets, before);
+  if (change) return visit({ mood: change.better ? 'excited' : 'sad', text: `${name}: ${change.text}${change.better ? '!' : '. We’ll get it back!'}` });
+  if (Math.random() < 0.4) {
+    const [mood, text] = CHEERS[Math.floor(Math.random() * CHEERS.length)];
+    visit({ mood, text });
+  }
+}
+function finishedLine(w, prs) {
+  if (prs.length) return { mood: 'proud', text: prs.length > 1 ? `${prs.length} new records! Look at you!` : `New record: ${exercise(prs[0].exId).name}!` };
+  if (goldWorkout(w)) return { mood: 'proud', text: 'A gold workout! Every set and all those calories.' };
+  const n = week(weekStart(w.day)).workouts, goal = state.settings.workoutGoal;
+  return n >= goal ? { mood: 'excited', text: 'That’s your workout goal for the week!' } : { mood: 'happy', text: `Workout done! That’s ${n} of ${goal} this week.` };
+}
 
 const rename = (a) => sheet('Rename workout', (close) => {
   const input = h('input', { type: 'text', value: a.name, maxlength: 40, 'aria-label': 'Workout name', autocomplete: 'off' });
@@ -105,6 +127,7 @@ async function finish() {
       if (before) state.routines.set(before.id, before);
       return;
     }
+    leave(); // the next screen has its own dog
     replace('finished', { id: w.id, changed, full: routine && !sameExercises(a, routine) ? clone(originals) : null });
   } finally { finishing = false; }
 }
@@ -129,6 +152,7 @@ function setClock(a) {
       a.mark = t.from;
       delete of(item)[i];
     },
+    running: () => Math.max(0, (Date.now() - a.mark) / 1000), // the set being done now
     forget(item, i) { delete of(item)[i]; },
     seconds(item, i) { const t = of(item)[i]; return t ? Math.max(0, Math.round((t.at - t.from) / 1000)) : null; },
   };
@@ -198,6 +222,7 @@ register('finished', (params) => {
       update.replaceChildren(h('p', null, `${routine.name} updated.`));
     }, 'quiet'));
   return page({ title: 'Workout saved' },
+    h('div', { class: 'dog-row' }, says(finishedLine(w, prs))),
     h('dl', { class: 'tiles' }, [['Time', `${minutes(w)} min`], ['Sets', setCount(w)], ['Volume', `${fmtNum(volume(w), 0)} kg`]]
       .map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
     w.kcal && h('p', null, `${fmtNum(w.kcal)} kcal of cardio`),
@@ -230,6 +255,7 @@ function tick() {
   if (!state.active) return;
   const elapsed = fmtClock((Date.now() - state.active.start) / 1000);
   for (const el of document.querySelectorAll('.elapsed')) el.textContent = elapsed;
+  for (const el of document.querySelectorAll('.dial')) turnDial(el, Math.max(0, (Date.now() - state.active.mark) / 1000));
 }
 
 let lock = null;

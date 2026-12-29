@@ -248,6 +248,15 @@ export const METRICS = {
   ],
 };
 
+// How today's sets compare with an earlier version of them: heaviest weight first, then reps (or time, or distance).
+export function compareSets(kind, sets, before) {
+  const say = (d, unit) => ({ better: d > 0, text: `${unit === 'kg' || unit === 'km' ? `${fmtNum(Math.abs(d))} ${unit}` : plural(Math.abs(d), unit)} ${d > 0 ? 'more' : 'less'} than last time` });
+  const d = (f) => Math.round((f(sets) - f(before)) * 100) / 100;
+  const top = d((x) => max(x, (y) => y.w || 0)), reps = d((x) => sum(x, (y) => y.r || 0)), far = d((x) => sum(x, (y) => y.w || 0));
+  if (kind === 'cardio') return reps ? say(reps, 'minute') : far ? say(far, 'km') : null;
+  if (top) return say(top, 'kg');
+  return reps ? say(reps, kind === 'time' ? 'second' : 'rep') : null;
+}
 export const volume = (w) => sum(w.items.filter((i) => exercise(i.exId).kind === 'weight').flatMap((i) => i.sets), (s) => (s.w || 0) * s.r);
 export const setCount = (w) => sum(w.items, (i) => i.sets.length);
 export const minutes = (w) => (w.end ? Math.max(1, Math.round((w.end - w.start) / 60000)) : null);

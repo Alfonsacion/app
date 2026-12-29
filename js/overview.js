@@ -1,6 +1,7 @@
 import { h, page, register, go, goIn, iconButton, sheet, button, solid, wen } from './ui.js';
-import { state, dayKey, addDays, weekStart, week, weekDays, workoutsByDay, fmtDay, studied, workoutsDesc, iconOf, taskText, goldWorkout, goldChinese, weekLevel,
+import { state, dayKey, fromKey, addDays, weekStart, week, weekDays, workoutsByDay, fmtDay, studied, workoutsDesc, iconOf, taskText, goldWorkout, goldChinese, weekLevel,
   chineseStreak, goalWeeks, firstWeek, plural, setCount } from './state.js';
+import { says } from './dog.js';
 import { DAY_TYPES } from './exercises.js';
 
 const WEEKS_AHEAD = 6;
@@ -27,12 +28,45 @@ function openDay(day) {
   ]);
 }
 
-const progress = (name, done, goal, note, tab) =>
+const progress = (name, done, goal, tab) =>
   h('button', { type: 'button', class: 'goal-row', onclick: () => goIn(tab) },
     h('span', { class: 'goal-name' }, name),
-    h('span', { class: 'goal-count' }, h('b', null, done), ` of ${goal}`),
-    h('span', { class: 'pips', 'aria-hidden': 'true' }, Array.from({ length: Math.max(goal, done) }, (_, i) => h('i', { class: i < done ? 'on' : '' }))),
-    h('small', null, note));
+    h('span', { class: 'goal-count' }, h('b', null, done), ` of ${goal} days`),
+    h('span', { class: 'pips', 'aria-hidden': 'true' }, Array.from({ length: Math.max(goal, done) }, (_, i) => h('i', { class: i < done ? 'on' : '' }))));
+
+// What the dog has to say about the week, most important first. Tapping it goes through the list.
+function dogLines(now, trained) {
+  const today = dayKey(), hour = new Date().getHours();
+  const { workoutGoal, chineseGoal } = state.settings;
+  const level = weekLevel(weekStart(today));
+  const gym = trained.has(today), chinese = studied(today);
+  const toGym = workoutGoal - now.workouts, toStudy = chineseGoal - now.chinese;
+  const streak = chineseStreak(), weeks = goalWeeks();
+  const last = [...trained.keys(), ...[...state.chinese.keys()].filter(studied)].reduce((a, b) => (b > a ? b : a), '');
+  const away = last ? Math.round((fromKey(today) - fromKey(last)) / 86400000) : 0;
+  return [
+    level === 'gold' && ['proud', 'A gold week! I’m so proud of you.'],
+    level === 'green' && ['excited', 'A green week! Shall we go for gold?'],
+    toGym <= 0 && toStudy <= 0 && ['excited', 'Both goals reached this week!'],
+    gym && chinese && ['loving', 'Gym and Chinese today. I love it!'],
+    gym && toGym > 0 && ['happy', `Good workout! ${toGym} more to reach your goal.`],
+    chinese && toStudy > 0 && ['happy', `Good studying! ${plural(toStudy, 'more day', 'more days')} to reach your goal.`],
+    away > 2 && ['sad', `${away} days without you. I miss our workouts!`],
+    !gym && !chinese && (hour >= 23 || hour < 6) && ['sleepy', 'It’s late. Tomorrow we go again.'],
+    toGym <= 0 && ['happy', weeks > 1 ? `Workout goal reached ${weeks} weeks in a row!` : 'Workout goal reached this week!'],
+    toStudy <= 0 && ['happy', 'Chinese goal reached this week!'],
+    streak > 1 && ['content', `${streak} days of Chinese in a row.`],
+    !now.workouts && !now.chinese && ['curious', 'A new week! What do we do first?'],
+    !gym && toGym > 0 && ['standby', `${plural(toGym, 'workout')} to go this week. Ready when you are.`],
+    !chinese && toStudy > 0 && ['curious', `${plural(toStudy, 'day')} of Chinese to go. Some words today?`],
+    ['loving', 'Woof!'],
+  ].filter(Boolean).map(([mood, text]) => ({ mood, text }));
+}
+function dogRow(lines) {
+  let at = 0;
+  const row = h('button', { type: 'button', class: 'dog-row', onclick: () => { at = (at + 1) % lines.length; row.replaceChildren(...says(lines[at])); } }, says(lines[0]));
+  return row;
+}
 
 register('overview', () => {
   const today = dayKey();
@@ -41,7 +75,6 @@ register('overview', () => {
   const trained = new Map([...workoutsDesc()].reverse().map((w) => [w.day, w])); // latest workout of each day
   const golden = new Set(workoutsDesc().filter(goldWorkout).map((w) => w.day));
   const { workoutGoal, chineseGoal } = state.settings;
-  const cs = chineseStreak(), gw = goalWeeks();
 
   const cell = (day, level) => {
     const w = trained.get(day), c = studied(day);
@@ -67,10 +100,9 @@ register('overview', () => {
 
   const el = page({ title: 'Overview', root: true, action: iconButton('gear', 'Settings', () => go('settings')) },
     h('div', { class: 'overview-top' }, h('section', { class: 'goals' },
-      progress('Workouts', now.workouts, workoutGoal,
-        gw > 1 ? `Goal reached ${gw} weeks in a row` : now.workouts >= workoutGoal ? 'Goal reached' : 'days this week', 'workouts'),
-      progress('Chinese', now.chinese, chineseGoal,
-        cs > 1 ? `${cs} days in a row` : 'days this week', 'chinese')),
+      progress('Workouts', now.workouts, workoutGoal, 'workouts'),
+      progress('Chinese', now.chinese, chineseGoal, 'chinese')),
+    dogRow(dogLines(now, trained)),
     h('div', { class: 'week head', 'aria-hidden': 'true' }, [...'MTWTFSS'].map((d) => h('span', null, d)))),
     h('section', { class: 'calendar' }, rows));
   // Opens with this week and the coming ones in view. If they don't all fit, this week goes first.
